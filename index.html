@@ -1,0 +1,2369 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HILL Reports">
+<meta name="theme-color" content="#003d84">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0} img{max-width:100%} [hidden]{display:none!important}
+.standalone-note{font-size:12px;color:var(--muted)}
+</style>
+<title>HILL Monthly Reports</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working column (project → files → decisions → review), sticky action bar at the bottom. */
+:root{
+  --bg:#f3f6fa; --surface:#ffffff; --sunk:#e9eef5; --line:#d3dce8; --fg:#13243b; --muted:#5b6b80;
+  --navy:#003d84; --navy-ink:#ffffff; --navy-soft:#dbe8fb;
+  --warn:#a85b06; --warn-soft:#fdf0dc; --ok:#17784a; --ok-soft:#dff3e8; --bad:#b4232c; --bad-soft:#fbe3e4;
+  --f-ui:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
+  --f-num:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1622; --surface:#152132; --sunk:#1b2a3f; --line:#2a3b53; --fg:#e4ebf5; --muted:#9aabc1;
+  --navy:#4d8fe0; --navy-ink:#07121f; --navy-soft:#1c3456;
+  --warn:#f0a94a; --warn-soft:#3a2a12; --ok:#4fc98b; --ok-soft:#12321f; --bad:#f07178; --bad-soft:#3a1719; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1622; --surface:#152132; --sunk:#1b2a3f; --line:#2a3b53; --fg:#e4ebf5; --muted:#9aabc1;
+  --navy:#4d8fe0; --navy-ink:#07121f; --navy-soft:#1c3456;
+  --warn:#f0a94a; --warn-soft:#3a2a12; --ok:#4fc98b; --ok-soft:#12321f; --bad:#f07178; --bad-soft:#3a1719; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:15px;line-height:1.6;margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 120px;display:flex;flex-direction:column;gap:18px}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.brand{display:flex;flex-direction:column}
+.brand h1{font-size:22px;margin:0;font-weight:700;letter-spacing:0;text-wrap:balance}
+.brand span{color:var(--muted);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card h2{margin:0;font-size:17px;display:flex;align-items:center;gap:10px}
+.step{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--navy);color:var(--navy-ink);font-size:13px;font-weight:700;font-family:var(--f-num)}
+.hint{color:var(--muted);font-size:13px;margin:0}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 14px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--navy)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+button.primary{background:var(--navy);color:var(--navy-ink);border-color:var(--navy);font-weight:600}
+button.primary:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{border-color:transparent;background:transparent;color:var(--navy);padding:4px 8px}
+button.danger{color:var(--bad)}
+select,input,textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:7px 9px;min-width:0;width:100%}
+textarea{min-height:84px;resize:vertical;line-height:1.5}
+select.proj{width:auto;min-width:220px;max-width:100%}
+.num,input.ltr,textarea.ltr{direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+.drop{border:2px dashed var(--line);border-radius:var(--r);padding:22px;text-align:center;background:var(--sunk);cursor:pointer}
+.drop.over{border-color:var(--navy);background:var(--navy-soft)}
+.drop strong{display:block;font-size:16px}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.file{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.file .tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--navy-soft);color:var(--navy);white-space:nowrap}
+.file .tag.unknown{background:var(--warn-soft);color:var(--warn)}
+.file .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;font-size:13px;flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+label.f.wide{grid-column:1/-1}
+.conf{border:1px solid var(--line);border-inline-start:4px solid var(--warn);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.conf.done{border-inline-start-color:var(--ok)}
+.conf h3{margin:0;font-size:15px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--navy);background:var(--navy-soft)}
+.opt input{width:auto;margin-top:5px}
+.opt .v{font-family:var(--f-num);direction:ltr;font-size:14px;font-weight:500;unicode-bidi:isolate}
+.opt .s{color:var(--muted);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.warn{background:var(--warn-soft);color:var(--warn)} .pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.bad{background:var(--bad-soft);color:var(--bad)}
+details.sec{border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+details.sec>summary{cursor:pointer;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"‹";transform:rotate(0);transition:transform .15s;color:var(--muted);font-weight:700}
+details.sec[open]>summary::before{transform:rotate(-90deg)}
+details.sec>summary b{direction:ltr;unicode-bidi:isolate;font-weight:600}
+details.sec>summary .src{color:var(--muted);font-size:12px;margin-inline-start:auto}
+.secbody{padding:4px 14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table.ed{border-collapse:collapse;width:100%;direction:ltr;font-size:13px}
+table.ed th{background:var(--navy);color:var(--navy-ink);font-weight:600;padding:6px 8px;text-align:left;white-space:nowrap}
+table.ed td{border-top:1px solid var(--line);padding:3px;vertical-align:top}
+table.ed td input,table.ed td textarea,table.ed td select{border-color:transparent;background:transparent;padding:5px 6px;min-width:90px}
+table.ed td textarea{min-height:34px}
+table.ed td input:hover,table.ed td textarea:hover{border-color:var(--line)}
+table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;font-family:var(--f-num)}
+.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.slot{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;background:var(--sunk)}
+.slot .ph{aspect-ratio:4/3;display:grid;place-items:center;color:var(--muted);font-size:12px;background:var(--sunk);overflow:hidden}
+.slot .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.slot .bar{display:flex;justify-content:space-between;align-items:center;padding:4px 6px;font-size:12px;background:var(--surface);gap:4px}
+.bottom{position:fixed;inset:auto 0 0 0;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+.bottom .in{max-width:1080px;margin:0 auto;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.msg{font-size:13px;color:var(--muted)}
+.msg.err{color:var(--bad)} .msg.ok{color:var(--ok)}
+.empty{padding:26px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface)}
+.kpi .l{font-size:12px;color:var(--muted)} .kpi .v{font-family:var(--f-num);font-size:18px;direction:ltr;text-align:right}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--navy);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}details.sec>summary::before{transition:none}}
+.newproj{display:flex;gap:8px;flex-wrap:wrap}
+.newproj input{max-width:320px}
+.uslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.us{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.us.has{border-color:var(--ok);background:color-mix(in srgb,var(--ok-soft) 45%,var(--surface))}
+.us.bad{border-color:var(--warn)}
+.us .hd{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.us .hd b{font-size:14px}
+.us .ty{font-size:11px;color:var(--muted);direction:ltr}
+.us .fl{display:flex;flex-direction:column;gap:4px}
+.us .fi{display:flex;gap:6px;align-items:center;font-size:12px;min-width:0}
+.us .fi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;flex:1;min-width:0}
+.us .warn{font-size:12px;color:var(--warn)}
+.us.drag{border-color:var(--navy);background:var(--navy-soft)}
+</style>
+
+
+</head>
+<body>
+<div class="wrap" dir="rtl" lang="ar">
+  <header class="top">
+    <div class="brand">
+      <h1>تقارير HILL الشهرية</h1>
+      <span>ارفع تقرير المقاول وملفات السيستم، راجع البيانات، ونزّل تقريرك على تمبلت PSA1000 جاهز.</span>
+    </div>
+    <div class="row">
+      <select id="projSel" class="proj" aria-label="المشروع"></select>
+      <button id="newProjBtn">+ مشروع جديد</button>
+      <button id="shareBtn" hidden title="ينقل المشروع لمشاريع الفريق عشان يظهر لزمايلك">شارك مع الفريق</button>
+      <button id="expBtn" title="ملف فيه كل بيانات المشروع والتوقيعات والخرايط">تصدير المشروع</button>
+      <button id="impBtn">استيراد مشروع</button>
+      <input type="file" id="impIn" accept=".json" hidden>
+    </div>
+  </header>
+
+  <div id="newProjBox" class="card" hidden>
+    <h2>مشروع جديد</h2>
+    <p class="hint">اكتب رقم الـ P.O واسم المشروع. باقي البيانات الثابتة بتتملى من أول تقرير مقاول، وتقدر تعدّلها في المراجعة.</p>
+    <div class="newproj">
+      <input id="npPo" class="ltr" placeholder="P.O Number (مثال: 201240696)">
+      <input id="npName" class="ltr" placeholder="Project name (EN)">
+      <label class="hint" style="display:flex;gap:6px;align-items:center;width:auto"><input type="checkbox" id="npTeam" checked style="width:auto"> يظهر لكل الفريق</label>
+      <button class="primary" id="npCreate">إنشاء</button>
+      <button id="npCancel">إلغاء</button>
+    </div>
+  </div>
+
+  <div id="noDb" class="card" hidden>
+    <p class="hint">مش قادر أوصل لذاكرة المشاريع في العرض ده، فالبيانات مش هتتحفظ للشهر الجاي. افتح الصفحة من claude.ai وإنت مسجل دخول عشان تتحفظ.</p>
+  </div>
+
+  <section class="card" id="stepFiles">
+    <h2><span class="step">1</span>ملفات الشهر</h2>
+    <p class="hint">كل ملف ليه خانة، وكلها اختيارية. ارفع اللي عندك، والتطبيق بيملا التقرير على قد الملفات اللي وصلته، والباقي بيتاخد من بيانات المشروع المحفوظة أو تكمّله بإيدك في المراجعة.</p>
+    <div class="uslots" id="uslots"></div>
+    <div class="grid2">
+      <label class="f">Invoices Approved (المبلغ المدفوع) — SAR<input id="mInvApp" class="ltr" inputmode="decimal" placeholder="23,806,257.22"></label>
+      <label class="f">تاريخ التقرير (اختياري — لو فاضي: من تقرير المقاول أو آخر الشهر اللي فات)<input id="mCutoff" class="ltr" placeholder="31-10-2026"></label>
+    </div>
+    <div class="row">
+      <button class="primary" id="buildBtn">اقرأ الملفات وجهّز التقرير</button>
+      <span class="msg" id="buildMsg"></span>
+    </div>
+  </section>
+
+  <section class="card" id="stepConf" hidden>
+    <h2><span class="step">2</span>قرارات محتاجة رأيك <span id="confPill" class="pill warn"></span></h2>
+    <p class="hint">الأرقام دي مختلفة بين المصادر. اختار الرقم اللي يدخل التقرير.</p>
+    <div id="confList" style="display:flex;flex-direction:column;gap:10px"></div>
+  </section>
+
+  <section class="card" id="stepReview" hidden>
+    <h2><span class="step">3</span>مراجعة التقرير</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="row"><button id="reNarr">أعد كتابة الفقرات من الأرقام</button><span class="hint">الفقرات (التحليل الأحمر وفقرة 19.2) بتتكتب لوحدها، وتقدر تعدّلها بإيدك.</span></div>
+    <div id="secs" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+
+  <div id="startEmpty" class="empty">اختار مشروع من فوق، أو ابدأ مشروع جديد. بعدها ارفع ملفات الشهر.</div>
+</div>
+
+<div class="bottom" dir="rtl">
+  <div class="in">
+    <span class="msg" id="dlMsg">لسه مفيش تقرير جاهز.</span>
+    <div class="row">
+      <button id="saveBtn" disabled>حفظ بيانات المشروع</button>
+      <button class="primary" id="dlBtn" disabled>تنزيل تقرير Word</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+// Standalone build: replaces the claude.ai runtime with browser storage (IndexedDB) and normal downloads.
+(function () {
+  const DBN = 'hill-monthly-reports', ST = 'docs';
+  const open = () => new Promise((res, rej) => {
+    const r = indexedDB.open(DBN, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(ST);
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction(ST, mode); const s = t.objectStore(ST); const out = fn(s); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); };
+  const db = {
+    doc: path => ({
+      async get() { const v = await tx('readonly', s => s.get(path)); return { exists: !!v, data: () => v }; },
+      async set(v) { await tx('readwrite', s => s.put(JSON.parse(JSON.stringify(v)), path)); },
+      async delete() { await tx('readwrite', s => s.delete(path)); }
+    }),
+    collection: c => ({
+      async get() {
+        const keys = await tx('readonly', s => s.getAllKeys());
+        const mine = keys.filter(k => String(k).startsWith(c + '/') && String(k).slice(c.length + 1).indexOf('/') < 0);
+        const docs = [];
+        for (const k of mine) { const v = await tx('readonly', s => s.get(k)); docs.push({ id: String(k).slice(c.length + 1), data: () => v }); }
+        return { docs };
+      }
+    })
+  };
+  const toDataUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+  const assets = { async upload(blob) { return { url: await toDataUrl(blob), id: '', sizeBytes: blob.size, contentType: blob.type }; } };
+  const downloads = {
+    async save({ filename, data }) {
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      return { status: 'saved' };
+    }
+  };
+  const user = { id: async () => 'local' };
+  window.STANDALONE = true;
+  window.claude = { use: async n => ({ db, assets, downloads, user }[n] || null) };
+})();
+
+</script>
+<script>
+// Readers for the contractor's monthly report (NWC PMF-012-COM-057 Word form) and the system Excel exports.
+(function (root) {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const norm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  const num = s => {
+    if (s == null) return null;
+    if (typeof s === 'number') return s;
+    const t = String(s).replace(/[,\s%]|SR|SAR/gi, '').replace(/^-\s*/, '-');
+    if (t === '' || isNaN(+t)) return null;
+    return +t;
+  };
+
+  function kids(el, local) {
+    const out = [];
+    for (let n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && n.localName === local) out.push(n);
+    return out;
+  }
+  function textOf(el) {
+    let s = '';
+    const walk = n => {
+      for (let c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType !== 1) continue;
+        if (c.localName === 't') s += c.textContent;
+        else if (c.localName === 'tab') s += ' ';
+        else if (c.localName === 'br') s += '\n';
+        else if (c.localName === 'p' && s && !s.endsWith('\n')) { walk(c); s += '\n'; continue; }
+        else walk(c);
+      }
+    };
+    walk(el);
+    return s.replace(/\n+$/, '');
+  }
+  function blips(el) {
+    const ids = [];
+    const all = el.getElementsByTagName('*');
+    for (let i = 0; i < all.length; i++) {
+      const n = all[i];
+      if (n.localName === 'blip') {
+        const id = n.getAttribute('r:embed');
+        if (id) ids.push(id);
+      }
+    }
+    return ids;
+  }
+
+  // ------------------------------------------------------------------ Word
+  async function readDocx(JSZip, buf, parseXml) {
+    const zip = await JSZip.loadAsync(buf);
+    const doc = parseXml(await zip.file('word/document.xml').async('string'));
+    const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+    const relMap = {};
+    rels.replace(/<Relationship ([^>]*)\/>/g, (_, a) => {
+      const id = (a.match(/Id="([^"]+)"/) || [])[1], t = (a.match(/Target="([^"]+)"/) || [])[1];
+      relMap[id] = t; return '';
+    });
+    const body = doc.getElementsByTagName('w:body')[0];
+    const blocks = [];
+    const visit = (el) => {
+      for (const ch of [...kids(el, 'p'), ...kids(el, 'tbl'), ...kids(el, 'sdt')].sort((a, b) => order(a) - order(b))) {
+        if (ch.localName === 'p') blocks.push({ type: 'p', text: norm(textOf(ch)), imgs: blips(ch) });
+        else if (ch.localName === 'sdt') { const c = kids(ch, 'sdtContent')[0]; if (c) visit(c); }
+        else {
+          const rows = kids(ch, 'tr').map(tr => {
+            const cells = [];
+            for (let n = tr.firstChild; n; n = n.nextSibling) {
+              if (n.nodeType !== 1) continue;
+              if (n.localName === 'tc') cells.push(textOf(n).trim());
+              else if (n.localName === 'sdt') { const c = kids(n, 'sdtContent')[0]; if (c) kids(c, 'tc').forEach(tc => cells.push(textOf(tc).trim())); }
+            }
+            return cells;
+          });
+          blocks.push({ type: 'tbl', rows, imgs: blips(ch) });
+        }
+      }
+    };
+    // keep document order
+    const seq = new Map(); let k = 0;
+    const all = body.getElementsByTagName('*');
+    for (let i = 0; i < all.length; i++) seq.set(all[i], k++);
+    const order = n => seq.get(n);
+    visit(body);
+    const media = async (rid) => {
+      const t = relMap[rid]; if (!t) return null;
+      const f = zip.file('word/' + t.replace(/^\//, '').replace(/^word\//, ''));
+      if (!f) return null;
+      const ext = t.split('.').pop().toLowerCase();
+      return { bytes: await f.async('uint8array'), ext: ext === 'jpg' ? 'jpeg' : ext, name: t };
+    };
+    return { blocks, media };
+  }
+
+  const sq = s => String(s).toLowerCase().replace(/\s+/g, '');
+  const findTable = (blocks, test) => blocks.find(b => b.type === 'tbl' && b.rows.length && test({ includes: w => sq(b.rows.map(r => r.join('|')).join('|')).includes(sq(w)) }, b));
+  const kv = (tbl) => {
+    const o = {};
+    if (!tbl) return o;
+    for (const r of tbl.rows) {
+      const ki = r.findIndex(c => /[a-z]/i.test(c));
+      if (ki < 0) continue;
+      const v = r.slice(ki + 1).find(c => norm(c) !== '');
+      o[norm(r[ki]).toLowerCase()] = norm(v || '');
+    }
+    return o;
+  };
+  const get = (o, ...keys) => { for (const k of keys) for (const kk of Object.keys(o)) if (kk.startsWith(k)) return o[kk]; return ''; };
+
+  async function parseContractor(JSZip, buf, parseXml) {
+    const { blocks, media } = await readDocx(JSZip, buf, parseXml);
+    const out = { raw: blocks };
+    const head = blocks.filter(b => b.type === 'p').slice(0, 30).map(b => b.text);
+    out.reportNo = (head.join(' ').match(/Report No\.?\s*(\d+)/i) || [])[1] || '';
+    out.reportDate = (head.join(' ').match(/Report Date\s*([\d\/\-.]+)/i) || [])[1] || '';
+    out.monthLabel = (head.join(' ').match(/Month\s*<?([\d\/]+)>?/i) || [])[1] || '';
+
+    const info = kv(findTable(blocks, t => t.includes('project id') && t.includes('po number')));
+    out.info = {
+      projectId: get(info, 'project id'), name: get(info, 'project name'), location: get(info, 'project location'),
+      po: get(info, 'po number'), type: get(info, 'project type'), consultant: get(info, 'design consultant'),
+      start: get(info, 'project start date'), finishOriginal: get(info, 'original project finish'),
+      finishRevised: get(info, 'revised project finish'), durationOriginal: get(info, 'original project duration'),
+      durationLatest: get(info, 'latest approved project duration')
+    };
+    const st = kv(findTable(blocks, t => t.includes('planned progress') && t.includes('actual progress')));
+    out.progress = {
+      cutoff: get(st, 'cut-off'), planned: num(get(st, 'planned progress')), actual: num(get(st, 'actual progress')),
+      sv: num(get(st, 'schedule variance')), spi: num(get(st, 'spi')), elapsedDays: num(get(st, 'elapsed time (day')),
+      elapsedPct: num(get(st, 'elapsed time (%')), forecastFinish: get(st, 'forecasted finish'), status: get(st, 'project status'),
+      eotDays: num(get(st, 'total approved eot'))
+    };
+    const pw = findTable(blocks, t => t.includes('month executed qty') && t.includes('total contractual qty'));
+    out.works = [];
+    if (pw) for (const r of pw.rows) {
+      if (r.length < 6 || !/\d/.test(r[0] || '') || /^SN$/i.test(r[0])) continue;
+      const total = num(r[r.length - 1]);
+      out.works.push({ sn: r[0], item: norm(r[1]), month: num(r[2]), cum: num(r[3]), rem: num(r[4]), total });
+    }
+    const bud = kv(findTable(blocks, t => t.includes('original contract value') && t.includes('approved varied')));
+    out.contractValue = num(get(bud, 'approved varied contract value')) || num(get(bud, 'original contract value'));
+    out.contractOriginal = num(get(bud, 'original contract value'));
+    const bal = kv(findTable(blocks, t => t.includes('advance payment to contractor')));
+    out.advance = num(get(bal, 'advance payment'));
+    out.processedInvoices = num(get(bal, 'total of processed'));
+    const inv = findTable(blocks, t => t.includes('submission date') && t.includes('status') && t.includes('month') && t.includes('value (sar)'));
+    out.invoices = [];
+    if (inv) for (const r of inv.rows.slice(1)) if (/^\d+$/.test(r[0])) out.invoices.push({ month: r[1], sub: r[2], value: num(r[3]), status: r[4], app: r[5] });
+    const vo = findTable(blocks, t => t.includes('variation value') && t.includes('variation duration'));
+    out.variations = [];
+    if (vo) for (const r of vo.rows.slice(1)) if (r[1] && !/^(na|…|\.\.\.|)$/i.test(norm(r[1]))) out.variations.push({ desc: r[1], type: r[2], value: r[3], days: r[4], sub: r[5], status: r[6], app: r[7], cmt: r[8] });
+    const meet = findTable(blocks, t => t.includes('meeting subject') && t.includes('actual meeting date'));
+    out.meetings = [];
+    if (meet) for (const r of meet.rows.slice(1)) if (r[1] && /\d/.test(r[0])) out.meetings.push({ subject: r[1], date: r[3] || r[2], location: r[4] });
+    const let_ = findTable(blocks, t => t.includes('letter subject') && t.includes('ref no'));
+    out.letters = [];
+    if (let_) for (const r of let_.rows.slice(1)) if (r[1] && /\d/.test(r[0]) && !/^no letters/i.test(r[1])) out.letters.push({ subject: r[1], ref: r[2], from: r[3], to: r[4], date: r[5] });
+    const ext = findTable(blocks, t => t.includes('stakeholder') && t.includes('agreed actions'));
+    out.external = [];
+    if (ext) for (const r of ext.rows.slice(1)) if (r[1] && !/^…/.test(r[1])) out.external.push({ who: r[1], work: r[2], subject: r[3], details: r[4], actions: r[5], due: r[6] });
+    const sd = findTable(blocks, t => t.includes('shop drawing description'));
+    out.shopDrawings = [];
+    if (sd) for (const r of sd.rows.slice(1)) if (r[1] && !/^…/.test(r[1])) out.shopDrawings.push({ desc: r[1], planned: r[2], sub: r[3], status: r[4], app: r[5] });
+    const ncr = kv(findTable(blocks, t => t.includes('open quality ncrs')));
+    const ncrT = findTable(blocks, t => t.includes('open quality ncrs'));
+    const ncrRow = (k) => { const r = ncrT && ncrT.rows.find(x => norm(x[1]).toLowerCase().startsWith(k)); return r ? { cum: num(r[2]), month: num(r[3]) } : { cum: null, month: null }; };
+    out.ncr = { open: ncrRow('open quality'), closed: ncrRow('closed quality'), observations: ncrRow('observation') };
+    const hseT = findTable(blocks, t => t.includes('lost time injury'));
+    const hrow = (k) => { const r = hseT && hseT.rows.find(x => norm(x[1]).toLowerCase().startsWith(k)); return r ? { cum: num(r[2]), month: num(r[3]) } : { cum: 0, month: 0 }; };
+    out.hse = {
+      fatality: hrow('fatality'), lti: hrow('lost time'), illness: hrow('occupational'), disability: hrow('permanent'),
+      firstAid: hrow('frist aid').cum != null && hseT && hseT.rows.some(x => /frist aid/i.test(x[1])) ? hrow('frist aid') : hrow('first aid'),
+      nearMiss: hrow('near miss'), property: hrow('property'), env: hrow('environmental'), inspections: hrow('safety inspections'),
+      openNcr: hrow('open safety'), closedNcr: hrow('closed safety'), toolbox: hrow('toolbox')
+    };
+    const wt = kv(findTable(blocks, t => t.includes('working hours in a day')));
+    out.workHours = num(get(wt, 'working hours')); out.workDays = num(get(wt, 'working days'));
+    const ms = findTable(blocks, t => t.includes('manpower staff') || (t.includes('description') && t.includes('deviation') && t.includes('totals')));
+    out.manpowerTotal = null;
+    if (ms) { const tr = ms.rows.find(r => /^totals/i.test(r[0])); if (tr) out.manpowerTotal = num(tr[4]) || num(tr[2]); }
+    // manpower staff list & equipment list: report-month totals
+    const mpT = findTable(blocks, t => t.includes('deviation') && t.includes('previous month') && t.includes('report month') && !t.includes('mobilized'));
+    out.manpower = {};
+    if (mpT) { const tr = mpT.rows.find(r => /^totals/i.test(norm(r[0]))); if (tr) { const v = tr.slice(1).map(num); out.manpower = { planned: v[3], actual: v[4] }; } }
+    const eqT = findTable(blocks, t => t.includes('mobilized') && t.includes('week'));
+    out.equipment = {};
+    if (eqT) {
+      const tr = eqT.rows.find(r => /^totals/i.test(norm(r[0])));
+      if (tr) {
+        const v = tr.slice(1).map(num).filter(x => x != null);
+        // prev(P,M), w1(P,M) .. w4(P,M), next(P)
+        const wk = [2, 4, 6, 8].filter(i => v[i] != null);
+        const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+        out.equipment = { planned: avg(wk.map(i => v[i])), actual: avg(wk.map(i => v[i + 1])) };
+      }
+    }
+    const sub = findTable(blocks, t => t.includes('subcontractor name'));
+    out.subcontractors = [];
+    if (sub) for (const r of sub.rows.slice(1)) if (r[1]) out.subcontractors.push({ name: r[1], type: r[2], start: r[3], end: r[4], staff: num(r[5]) });
+
+    // images by position
+    let zone = '', idxLastTbl = -1;
+    blocks.forEach((b, i) => { if (b.type === 'tbl') idxLastTbl = i; });
+    const imgs = { manpower: null, equipment: null, schedule: [], photos: [] };
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (b.type === 'p' && b.text) {
+        const t = b.text.toLowerCase();
+        if (t.includes('manpower histogram')) zone = 'manpower';
+        else if (t.includes('equipment histogram')) zone = 'equipment';
+        else if (t.includes('current status') || t.includes('summary schedule') || t.includes('progress curves') || t.includes('critical activities')) zone = 'schedule';
+        else if (t.includes('long lead') || t.includes('equipment list') || t.includes('manpower staffing')) zone = '';
+      }
+      for (const rid of b.imgs || []) {
+        if (i > idxLastTbl) { imgs.photos.push(rid); continue; }
+        if (zone === 'manpower' && !imgs.manpower) imgs.manpower = rid;
+        else if (zone === 'equipment' && !imgs.equipment) imgs.equipment = rid;
+        else if (zone === 'schedule') imgs.schedule.push(rid);
+      }
+    }
+    // photos may also sit inside the last (HSE) table area: take jpegs after equipment histogram
+    out.images = imgs;
+    out.media = media;
+    return out;
+  }
+
+  // ------------------------------------------------------------------ Excel exports
+  function parseDate(v) {
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return v;
+    if (typeof v === 'number') return new Date(Math.round((v - 25569) * 864e5));
+    let m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+    if (m) {
+      let h = +(m[4] || 0); if (m[6] && /pm/i.test(m[6]) && h < 12) h += 12; if (m[6] && /am/i.test(m[6]) && h === 12) h = 0;
+      return new Date(+m[3], +m[1] - 1, +m[2], h, +(m[5] || 0));
+    }
+    m = String(v).match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    return null;
+  }
+
+  function sheetRows(XLSX, buf) {
+    const wb = XLSX.read(buf, { type: 'array', cellDates: false, raw: false });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    let maxR = 0, maxC = 0;
+    for (const k of Object.keys(ws)) { if (k[0] === '!') continue; const a = XLSX.utils.decode_cell(k); if (a.r > maxR) maxR = a.r; if (a.c > maxC) maxC = a.c; }
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } });
+    return XLSX.utils.sheet_to_json(ws, { defval: null, raw: true });
+  }
+
+  function classifyExcel(rows) {
+    const h = Object.keys(rows[0] || {}).join('|').toLowerCase();
+    if (h.includes('wir no')) return 'wir';
+    if (h.includes('submittal type')) return 'submittals';
+    if (h.includes('invoice no')) return 'invoices';
+    if (h.includes('mir no')) return 'mir';
+    if (h.includes('ncr') || h.includes('non conformance') || h.includes('non-conformance') || h.includes('nonconformity')) return 'ncr';
+    return 'unknown';
+  }
+
+  const pick = (r, ...names) => { for (const n of names) for (const k of Object.keys(r)) if (k.trim().toLowerCase() === n) return r[k]; return null; };
+
+  function wirSummary(rows, cutoff) {
+    const end = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() + 1);
+    const inRange = rows.filter(r => { const d = parseDate(pick(r, 'creation date')); return d && d < end; });
+    const c = { total: inRange.length, A: 0, B: 0, C: 0, D: 0, open: 0, cancel: 0 };
+    let lastNo = '';
+    for (const r of inRange) {
+      const s = String(pick(r, 'status') || '').toLowerCase();
+      const dd = parseDate(pick(r, 'decision date'));
+      const decided = s && !(dd && dd >= end);
+      if (!decided) c.open++;
+      else if (/cancel/.test(s)) c.cancel++;
+      else if (/reject/.test(s)) c.D++;
+      else if (/re-?submit|revise/.test(s)) c.C++;
+      else if (/comment/.test(s)) c.B++;
+      else if (/approv/.test(s)) c.A++;
+      else c.open++;
+      const no = String(pick(r, 'wir no') || '');
+      const nn = +(no.match(/(\d+)\s*$/) || [0, 0])[1];
+      if (nn > (+(lastNo.match(/(\d+)\s*$/) || [0, 0])[1])) lastNo = no;
+    }
+    c.lastNo = lastNo;
+    return c;
+  }
+
+  function submittalsInMonth(rows, cutoff) {
+    const start = new Date(cutoff.getFullYear(), cutoff.getMonth(), 1);
+    const end = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() + 1);
+    const list = rows.filter(r => { const d = parseDate(pick(r, 'creation date')); return d && d >= start && d < end; });
+    return list.map(r => {
+      const s = String(pick(r, 'status') || '').toLowerCase();
+      const dd = parseDate(pick(r, 'last decision date'));
+      const decided = s && !(dd && dd >= end);
+      return {
+        desc: norm(pick(r, 'submittal title') || pick(r, 'submittal description')), type: pick(r, 'submittal type'),
+        submitted: 1,
+        approved: decided && /approv/.test(s) ? 1 : '—',
+        revise: decided && /(reject|re-?submit|revise)/.test(s) ? 1 : '—',
+        pend_auth: '—', pend_eng: decided ? '—' : 1, overdue: '—', status: pick(r, 'status')
+      };
+    }).reverse();
+  }
+
+  function invoicesUpTo(rows, cutoff) {
+    const end = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() + 1);
+    const ok = rows.filter(r => /approved/i.test(String(pick(r, 'status') || '')) && (parseDate(pick(r, 'creation date')) || 0) < end);
+    let best = null;
+    for (const r of ok) { const n = +pick(r, 'invoice no'); if (n < 1000 && (!best || n > +pick(best, 'invoice no'))) best = r; }
+    if (!best) return null;
+    return {
+      no: +pick(best, 'invoice no'), cumulative: +pick(best, 'total value of work completed'),
+      previous: +pick(best, 'value of previously completed work'), thisInvoice: +pick(best, 'value of work completed'),
+      contract: +pick(best, 'project contractual value'), date: pick(best, 'creation date')
+    };
+  }
+
+  function mirSummary(rows, cutoff) {
+    const start = new Date(cutoff.getFullYear(), cutoff.getMonth(), 1);
+    const end = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() + 1);
+    const all = rows.filter(r => { const d = parseDate(pick(r, 'creation date')); return d && d < end; });
+    const month = all.filter(r => parseDate(pick(r, 'creation date')) >= start);
+    return { total: all.length, month: month.length, list: month.map(r => ({ desc: norm(pick(r, 'material description')), status: pick(r, 'status') || 'Open' })) };
+  }
+
+
+  // ------------------------------------------------------------------ PDFs read as text (pdf.js), one string per page
+  function pdfKind(pages) {
+    const t = pages.join('\n');
+    if (/jawlah\.site|DV\d{4,}/i.test(t)) return 'jawlah';
+    if (/Minutes of Meeting|Meeting Ref\.?:/i.test(t)) return 'mom';
+    return 'contractor-pdf';
+  }
+  function parseJawlah(pages) {
+    const tours = new Map();
+    pages.forEach((txt, i) => {
+      const id = (txt.match(/DV\d{4,}/) || [])[0]; if (!id) return;
+      let t = tours.get(id);
+      if (!t) { t = { no: id, date: '', loc: '', count: null, pages: [] }; tours.set(id, t); }
+      t.pages.push(i);
+      const d = txt.match(/(?:AM|PM)\s+\d{1,2}:\d{2}\s+(\d{2}\/\d{2}\/\d{4})|(\d{2}\/\d{2}\/\d{4})\s+(?:AM|PM)?/);
+      if (!t.date) { const h = txt.match(new RegExp(id + '\\s*-\\s*(\\d{2}-\\d{2}-\\d{4})')); if (h) t.date = h[1]; }
+      const lines = txt.split('\n');
+      t.items = t.items || [];
+      for (const ln of lines) {
+        const mm = ln.match(/\.\s*(\d{1,2})\s*$/);
+        if (mm && +mm[1] >= 1 && +mm[1] <= 10) t._cur = +mm[1];
+        const sq = ln.replace(/\s+/g, '');
+        if (sq === 'ﺔﻈﺣﻼﻣﺪﺟﻮﺗ' && t._cur && !t.items.includes(t._cur)) t.items.push(t._cur);
+      }
+      const loc = txt.match(/(\d+)\s*:[^\n]*?(\d{2}\.\d{3,})\s*,\s*(\d{2}\.\d{3,})/);
+      if (loc && t.count == null) { t.count = +loc[1]; t.loc = loc[3] + ', ' + loc[2]; }
+    });
+    const JAWLAH_ITEMS = ['', 'Project signboards', 'Works not conforming to specifications', 'Quality of works and tests', 'Site cleanliness and environmental protection',
+      'Material management and storage', 'Permits and approvals', 'PPE compliance', 'Excavation protection / collapse risk', 'Approved safety staff on site', 'Daily safety meeting (TBT)'];
+    return [...tours.values()].map(t => ({ no: t.no, loc: t.loc, count: t.count, pages: t.pages, itemNos: t.items, obs: t.count === 0 ? 'No observations' : t.items.map(n => '• ' + JAWLAH_ITEMS[n]).join('\n') + '', date: t.date ? t.date.replace(/^(\d{2})-(\d{2})-(\d{4})$/, (_, a, b, c) => a + '-' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+b - 1] + '-' + c) : '' }))
+      .sort((a, b) => a.no < b.no ? -1 : 1);
+  }
+  function parseMom(pages) {
+    const t = pages.join('\n');
+    const date = (t.match(/Date:\s*(\d{2}\/\d{2}\/\d{4})/) || [])[1] || '';
+    const ref = (t.match(/Meeting Ref\.?:\s*([A-Z0-9\-]+)/) || [])[1] || '';
+    const subject = norm((t.match(/Meeting Subject:\s*(.+?)\s{2,}|Meeting Subject:\s*(.+)$/m) || [])[1] || '');
+    const items = [];
+    const re = /([A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)+)\s+(\d{2}\/\d{2}\/\d{4})/g;
+    let m;
+    const body = t.slice(t.search(/Due Date/i) > 0 ? t.search(/Due Date/i) : 0);
+    while ((m = re.exec(body))) items.push({ resp: m[1], due: m[2] });
+    return { date, ref, subject, items };
+  }
+
+
+  // ------------------------------------------------------------------ Google My Maps export (KMZ/KML): line status by colour
+  const DIST_EN = { 'السعادة': 'Al-Saadah', 'النرجس': 'Al-Narjis', 'الياسمين': 'Al-Yasmin', 'غرناطة': 'Ghirnatah', 'ظهرة لبن': 'Dhahrat Laban', 'الرمال': 'Al-Rimal',
+    'المنار': 'Al-Manar', 'العقيق': 'Al-Aqiq', 'قرطبة': 'Qurtubah', 'المونسية': 'Al-Munsiyah', 'المؤنسية': 'Al-Munsiyah', 'الصحافة': 'Al-Sahafah', 'الشهداء': 'Al-Shuhada',
+    'اليرموك': 'Al-Yarmuk', 'بدر': 'Badr', 'الحمراء': 'Al-Hamra', 'الروضة': 'Al-Rawdah', 'الربيع': 'Al-Rabi', 'المصيف': 'Al-Masif', 'الدرعية': 'Diriyah' };
+  function stageEn(s) {
+    s = String(s || '');
+    const out = [];
+    if (/حفر/.test(s)) out.push('Excavation');
+    if (/تمديد/.test(s)) out.push('Pipe laying');
+    if (/دفان|ردم/.test(s)) out.push('Backfilling');
+    if (/سيفت|صبات/.test(s)) out.push('Safety barriers');
+    if (/اسفلت|أسفلت|ASP/i.test(s)) out.push('Asphalt');
+    return out;
+  }
+  async function parseKmz(JSZip, buf, isKml) {
+    let kml;
+    if (isKml) kml = new TextDecoder().decode(buf);
+    else { const z = await JSZip.loadAsync(buf); const f = Object.keys(z.files).find(n => /\.kml$/i.test(n)); kml = await z.file(f).async('string'); }
+    const lines = [];
+    const re = /<Placemark>([\s\S]*?)<\/Placemark>/g; let m;
+    while ((m = re.exec(kml))) {
+      const p = m[1], d = {};
+      p.replace(/<Data name="([^"]+)">\s*<value>([\s\S]*?)<\/value>/g, (_, k, v) => { d[k] = v.replace(/[‎‏]/g, '').replace(/ /g, ' ').trim(); return ''; });
+      const col = ((p.match(/<styleUrl>#line-([0-9A-Fa-f]{6})/) || [])[1] || '').toUpperCase();
+      const len = parseFloat(String(d.ACTUALLENGTH || d.SHAPE_Length || '0').replace(/[^\d.]/g, '')) || 0;
+      const cm = p.match(/<coordinates>([\s\S]*?)<\/coordinates>/);
+      const pts = cm ? cm[1].trim().split(/\s+/).map(c => c.split(',').slice(0, 2).map(Number)).filter(a => a.length === 2 && !isNaN(a[0]) && !isNaN(a[1])) : [];
+      lines.push({ color: col, district: d.DISTRICT || '', stage: d.Stage || '', len, dia: d.INNERDIAMETER || '', pts });
+    }
+    const status = c => c === '097138' ? 'executed' : c === 'A52714' ? 'not_started' : c === 'FFEA00' ? 'ongoing' : 'other';
+    const tot = { executed: 0, ongoing: 0, not_started: 0, other: 0 };
+    for (const l of lines) tot[status(l.color)] += l.len;
+    const groups = new Map();
+    for (const l of lines.filter(l => status(l.color) === 'ongoing')) {
+      const g = groups.get(l.district) || { district: l.district, n: 0, len: 0, stages: new Set(), dia: new Set() };
+      g.n++; g.len += l.len; stageEn(l.stage).forEach(x => g.stages.add(x)); if (l.dia) g.dia.add(l.dia);
+      groups.set(l.district, g);
+    }
+    const ongoing = [...groups.values()].sort((a, b) => b.len - a.len).map((g, i) => ({
+      activity: (i + 1) + '. ' + (DIST_EN[g.district] || g.district) + ' — ' + g.n + ' segment' + (g.n > 1 ? 's' : '') + ', ' + Math.round(g.len) + ' m' +
+        (g.dia.size ? ', HDPE ' + [...g.dia].join('/') + ' mm' : '') + (g.stages.size ? ': ' + [...g.stages].join(', ') : ''),
+      color: 'Yellow (ongoing)'
+    }));
+    for (const l of lines) l.status = status(l.color);
+    return { count: lines.length, totals: tot, ongoing, lines };
+  }
+
+
+  // ------------------------------------------------------------------ previous HILL monthly report (PSA1000 template, Word)
+  async function parsePrevReport(JSZip, buf, parseXml) {
+    const { blocks } = await readDocx(JSZip, buf, parseXml);
+    const T = blocks.filter(b => b.type === 'tbl');
+    const head = t => sq(t.rows.slice(0, 2).map(r => r.join('|')).join('|'));
+    const find = (...w) => T.find(t => w.every(x => head(t).includes(sq(x))));
+    const N = s => norm(s);
+    const box = s => /☒|✓|✔|■|x/i.test(String(s || '')) && !/☐/.test(String(s || '').replace(/☒/g, ''));
+    const profile = {}, carry = {};
+    const pd = T.find(t => t.rows.length > 15 && /p\.?o number/i.test(t.rows[0][0] || ''));
+    if (pd) {
+      const map = { 'p.o number': 'po', 'operational id': 'op_id', 'contractor name': 'contractor', 'consultant name': 'consultant', 'project start date': 'start',
+        'project end date (contractual)': 'end_contract', 'project end date (modified)': 'end_mod', 'project period (days)': 'period_days', 'extension of time (days)': 'eot_days',
+        'project classification': 'classification' };
+      let pm = 0;
+      for (const r of pd.rows) {
+        const k = N(r[0]).toLowerCase(), v = N(r[r.length - 1]);
+        if (map[k]) profile[map[k]] = v;
+        else if (/project manager name|manager name/.test(k)) { profile[pm++ ? 'consultant_pm' : 'contractor_pm'] = v; }
+        else if (/^project value with vat/.test(k)) { const n = num(v); if (n) profile.contract_value = Math.round(n / 1.15 * 100) / 100; }
+        else if (/^modified project value/.test(k)) { const n = num(v); if (n) profile.value_mod_ex = Math.round(n / 1.15 * 100) / 100; }
+      }
+    }
+    const sc = T.find(t => /^scope$/i.test(N(t.rows[0][0])));
+    if (sc) for (const r of sc.rows) { const k = N(r[0]).toLowerCase(), v = (r[r.length - 1] || '').trim(); if (k === 'scope') profile.scope = v; else if (/goal/.test(k)) profile.goal = v; else if (/district/.test(k)) profile.districts = v; }
+    const rowsAfter = (t, n) => t.rows.slice(n).filter(r => r.some(c => N(c)));
+    let t;
+    if ((t = find('Schedule', 'Submission Date', 'Approval Date'))) carry.sched = rowsAfter(t, 1).map(r => ({ name: N(r[1]), sub: N(r[2]), app: N(r[3]), impact: N(r[4]) })).filter(x => x.name);
+    if ((t = find('Delayed Works', 'Reasons'))) carry.zones = rowsAfter(t, 1).map(r => ({ zone: N(r[1]), reasons: N(r[2]), impact: N(r[3]), recovery: N(r[4]) })).filter(x => x.zone);
+    if ((t = find('Relation', 'Name of the other project'))) carry.dep = rowsAfter(t, 1).map(r => ({ rel: N(r[0]), yn: N(r[1]), name: N(r[2]), cmt: N(r[3]) }));
+    if ((t = find('Committed', 'Not Committed'))) carry.pmm = rowsAfter(t, 1).map(r => ({ item: N(r[1]), val: box(r[3]) && !box(r[2]) ? 'n' : 'c', eval: N(r[4]) }));
+    if ((t = find('Org.', 'Name', 'Position'))) {
+      const att = []; let org = '';
+      for (const r of rowsAfter(t, 1)) { if (N(r[1])) org = N(r[1]); if (N(r[2])) att.push({ org, name: N(r[2]), pos: N(r[3]), sig_url: '' }); }
+      const order = ['NWC', 'NWC', 'HILL', 'HILL', 'Consultant', 'Consultant', 'Contractor', 'Contractor'];
+      carry.att = order.map(o => ({ org: o, name: '', pos: '', sig_url: '' }));
+      for (const a of att) { const i = carry.att.findIndex((x, j) => !x.name && order[j].toLowerCase() === a.org.toLowerCase()); if (i >= 0) carry.att[i] = a; }
+    }
+    if ((t = find('Ongoing Activities'))) carry.act = rowsAfter(t, 1).map(r => ({ activity: N(r[1]), color: N(r[2]) })).filter(x => x.activity);
+    if ((t = find('Issue / Challenge', 'Action Taken'))) carry.issues = rowsAfter(t, 1).map(r => ({ issue: N(r[1]), date: N(r[2]), impact: N(r[3]), action: N(r[4]), support: N(r[5]) })).filter(x => x.issue);
+    if ((t = find('Risk Or Issue', 'Owner'))) carry.hser = rowsAfter(t, 1).map(r => ({ risk: N(r[1]), owner: N(r[2]), impact: N(r[3]), action: N(r[4]) })).filter(x => x.risk);
+    if ((t = find('Deliverables', 'Category'))) carry.deliv10 = rowsAfter(t, 1).map(r => ({ cat: N(r[1]), text: (r[0] || '').trim() })).filter(x => x.cat);
+    if ((t = T.find(x => head(x).includes(sq('Risk Identification')) || head(x).includes(sq('Likelihood'))))) {
+      carry.risks = t.rows.filter(r => /^\d+$/.test(N(r[0])) && r.length >= 12 && r.slice(2).some(c => N(c))).map(r => ({ code: N(r[1]), title: N(r[2]), desc: N(r[3]), date: N(r[4]), q: N(r[5]), c: N(r[6]), s: N(r[7]), owner: N(r[8]), mit: N(r[9]), aowner: N(r[10]), status: N(r[11]) }));
+    }
+    if ((t = find('Implementation of HSE Key Elements'))) {
+      carry.hse = t.rows.filter(r => /^\d+$/.test(N(r[0])) && r.length >= 4).map(r => { const c = r.slice(-3); return { item: N(r[1]).split('\n')[0], val: box(c[0]) ? 'b' : box(c[2]) ? 'g' : 'f' }; });
+    }
+    if ((t = find('Party', 'Evaluation'))) {
+      carry.pe = t.rows.filter(r => /^\d+$/.test(N(r[0])) && r.length >= 8).map(r => {
+        const a = r.slice(2, 5), b = r.slice(5, 8), pick = x => box(x[0]) ? 'b' : box(x[2]) ? 'g' : 'f';
+        return { party: N(r[1]), period: pick(a), begin: pick(b), cmt: N(r[8]) };
+      });
+    }
+    // cover: names
+    const ps = blocks.filter(b => b.type === 'p').map(b => b.text);
+    const ar = ps.find(x => /اسم المشروع/.test(x)); if (ar) profile.proj_name_ar = ar.replace(/.*اسم المشروع\s*:?\s*/, '').split(/موقع المشروع/)[0].trim();
+    return { profile, carry };
+  }
+
+
+  // NCR log export: one row per NCR (column names vary, so match by keywords)
+  function ncrSummary(rows, cutoff) {
+    if (!rows.length) return null;
+    const keys = Object.keys(rows[0]);
+    const col = (...res) => { for (const re of res) { const k = keys.find(k => re.test(k.trim())); if (k) return k; } return undefined; };
+    const cNo = col(/^ncr\s*(no|number|#)/i, /ncr.*(no|number)/i, /^record no/i, /^ref/i);
+    const cDesc = col(/description/i, /subject/i, /title/i, /^ncr$/i);
+    const cStatus = col(/status/i);
+    const cIssue = col(/issue(d)?\s*date/i, /creation date/i, /date of issue/i, /submitted date/i, /^date$/i);
+    const cClose = col(/clos(e|ed|ing|ure)\s*date/i, /date of clos/i, /decision date/i, /actual.*clos/i);
+    const end = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() + 1);
+    const start = new Date(cutoff.getFullYear(), cutoff.getMonth(), 1);
+    const list = [];
+    for (const r of rows) {
+      const id = cIssue ? parseDate(r[cIssue]) : null;
+      if (id && id >= end) continue;
+      const cd = cClose ? parseDate(r[cClose]) : null;
+      const st = String(cStatus ? r[cStatus] || '' : '').toLowerCase();
+      const closedByStatus = /clos|resolv|approv|accept|complete/.test(st) && !/open|reject|pending|under/.test(st);
+      const closed = cd ? cd < end : closedByStatus;
+      list.push({ no: norm(cNo ? r[cNo] : ''), desc: norm(cDesc ? r[cDesc] : ''), idate: id, cdate: closed ? cd : null, closed });
+    }
+    const open = list.filter(x => !x.closed);
+    const month = list.filter(x => x.idate && x.idate >= start);
+    const closedMonth = list.filter(x => x.closed && x.cdate && x.cdate >= start);
+    return { total: list.length, closed: list.length - open.length, open: open.length, issuedMonth: month.length, closedMonth: closedMonth.length,
+      openList: open, monthList: month, cols: { cNo, cDesc, cStatus, cIssue, cClose } };
+  }
+
+  const api = { DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
+  if (typeof module !== 'undefined') module.exports = api; else root.Extract = api;
+})(this);
+
+</script>
+<script>
+// Builds the HILL report data (R) from the project profile, last month, the contractor report and system exports.
+(function (root) {
+  const X = (typeof module !== 'undefined') ? require('./extract.js') : root.Extract;
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const pad = n => String(n).padStart(2, '0');
+  const dmy = d => d ? pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + d.getFullYear() : '';
+  const dMonY = d => d ? pad(d.getDate()) + '-' + MON[d.getMonth()] + '-' + d.getFullYear() : '';
+  const money = (v, dp = 2) => v == null || v === '' || isNaN(v) ? '' : Number(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const qty = v => v == null || v === '' || isNaN(v) ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const pct = (v, dp = 2) => v == null || v === '' || isNaN(v) ? '' : Number(v).toFixed(dp) + '%';
+  const days = (a, b) => Math.round((b - a) / 864e5);
+  const monthKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  const monthLabel = d => MON[d.getMonth()] + '-' + String(d.getFullYear()).slice(2);
+
+  const DEFAULT_CARRY = () => ({
+    sched: [{ name: 'Baseline', sub: '', app: '', impact: '0' }],
+    deliv: [], att: ['NWC', 'NWC', 'HILL', 'HILL', 'Consultant', 'Consultant', 'Contractor', 'Contractor'].map(o => ({ org: o, name: '', pos: '', sig_url: '' })),
+    deliv10: ['Sewage Water Treatment Plant (M3/Day)', 'Water Purification Plant (M3/Day)', 'Pump Station (M3/Day)', 'Operational Tanks (No. Of Tanks, Capacity M3)',
+      'Strategic Tanks (No. Of Tanks, Capacity M3)', 'Water Networks (LM)', 'Sewage Networks (LM)', 'Water Transmission pipeline (LM)',
+      'Sewage Transmission pipeline (LM)', 'TSE pipeline (LM)'].map(c => ({ cat: c, text: '' })),
+    risks: [], act: [], res_base: [{ mp_p: 0, mp_a: 0, eq_p: 0, eq_a: 0 }],
+    zones: [], issues: [], hser: [],
+    dep: ['Another stage required to operate the project', 'Depending on another project under construction',
+      'Depending on another project under Tendring', 'Depending on another project under design',
+      'Clashes with another project related to others (not NWC project)', 'Permits Required from other entities']
+      .map(r => ({ rel: r, yn: '', name: '', cmt: '' })),
+    pmm: ['Following PMM Templets', 'Following PMM Procedures', 'Following PMM Required Submissions', 'Submissions within PMM Time Frame']
+      .map(i => ({ item: i, val: 'c', eval: '100%' })),
+    hse: ['On-site Safety Representative', 'Implement Risk assessment and control.', 'Reporting and investigating incidents',
+      'Implement health and safety inspections', 'Implement corrective actions of the deficiencies', 'Apply of a permit to work system',
+      'Holding toolbox and Meetings', 'Supply of all personal protective requirements', 'All workers (including subcontractor workers) wearing PPE’s',
+      'Use of Safety Site Signage'].map(i => ({ item: i, val: 'f' })),
+    pe: ['Supervision Consultant', 'Main Contractor', 'Subcontractor'].map(p => ({ party: p, period: 'f', begin: 'f', cmt: '' }))
+  });
+
+  const PROFILE_KEYS = ['proj_name_en', 'proj_name_ar', 'proj_loc_ar', 'business_unit', 'po', 'op_id', 'contract_value', 'value_mod_ex',
+    'contractor', 'contractor_pm', 'consultant', 'consultant_pm', 'start', 'end_contract', 'end_mod', 'period_days', 'eot_days',
+    'classification', 'scope', 'goal', 'districts', 'works_filter', 'risks_note', 'procurement_note', 'appendix_note', 'sv_threshold',
+    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url'];
+
+  function statusFromSV(sv, thr) {
+    thr = +thr || 10;
+    if (sv == null) return '';
+    if (sv >= -thr) return 'On Schedule';
+    if (sv >= -2 * thr) return 'Delayed';
+    return 'Troubled';
+  }
+
+  function narratives(R) {
+    const d = R._cutoff; if (!d) return;
+    const sv = R._sv, spi = R._spi;
+    const within = Math.abs(sv) <= (+R.sv_threshold || 10) ? 'within' : 'outside';
+    const dv = (R._actual - R._tp);
+    R._dv = dv;
+    const D = d.getDate() + ' ' + MONTH[d.getMonth()] + ' ' + d.getFullYear();
+    const prod = qty(R._prod), inst = (R._inst / 1000).toFixed(3), tot = (R._totLen / 1000).toFixed(3);
+    R.analysis = `At ${D}, the project is ${R.status}. Actual progress is ${pct(R._actual)} against planned progress of ${pct(R._planned)} ` +
+      `(SV ${pct(sv)}; SPI ${spi == null ? '—' : spi}), ${within} the ${+R.sv_threshold || 10}% variance threshold. Elapsed time is ${pct(R._tp)} ` +
+      `and duration variance is ${dv.toFixed(2)} percentage points. ${MONTH[d.getMonth()]} production was ${prod} m, bringing the installed ` +
+      `network to ${inst} km of ${tot} km. Recovery actions remain focused on maintaining sufficient work teams and completing open site observations.`;
+    R.progress_text = `As of ${D}, actual progress is ${pct(R._actual)} against ${pct(R._planned)} planned (SV ${pct(sv)}; SPI ${spi == null ? '—' : spi}). ` +
+      `The project is classified as ${R.status} because the schedule variance ${within === 'within' ? 'remains within' : 'is outside'} the ${+R.sv_threshold || 10}% threshold. ` +
+      `Elapsed time is ${pct(R._tp)} and duration variance is ${dv.toFixed(2)} percentage points. ${MONTH[d.getMonth()]} pipe output was ${prod} m, ` +
+      `bringing the installed network to ${inst} km of ${tot} km.`;
+  }
+
+  /**
+   * profile: static project fields; carry: lists carried month to month; history: {progress:[], trir:[]}
+   * ctr: parsed contractor report; ex: {wir, submittals, invoices, mir} parsed rows; man: manual numbers
+   */
+  function compose(profile, carry, history, ctr, ex, man) {
+    profile = profile || {}; carry = Object.assign(DEFAULT_CARRY(), carry || {}); man = man || {};
+    const R = { conflicts: [] };
+    for (const k of PROFILE_KEYS) R[k] = profile[k] == null ? '' : profile[k];
+    if (!R.works_filter) R.works_filter = 'pipe diameter';
+    if (!R.risks_note) R.risks_note = 'Attached Appendix 01';
+    if (!R.procurement_note) R.procurement_note = 'Attached As Appendix 03';
+    if (!R.sv_threshold) R.sv_threshold = 10;
+    for (const [k, v] of Object.entries(carry)) R[k] = JSON.parse(JSON.stringify(v));
+
+    const P = ctr && ctr.progress || {};
+    const cutoff = X.parseDate(P.cutoff) || X.parseDate(ctr && ctr.reportDate) || (man.cutoff && X.parseDate(man.cutoff)) || null;
+    R._cutoff = cutoff;
+    R.report_no = (ctr && ctr.reportNo) || man.report_no || '';
+    if (cutoff) {
+      R.date_en = cutoff.getDate() + '- ' + MONTH[cutoff.getMonth()] + ' - ' + cutoff.getFullYear();
+      R.date_ar = cutoff.getDate() + '-' + MONTH_AR[cutoff.getMonth()] + '-' + cutoff.getFullYear();
+      R.month_up = (MONTH[cutoff.getMonth()] + ' ' + cutoff.getFullYear()).toUpperCase();
+      R._month = monthKey(cutoff);
+    }
+    const conflict = (id, label, options, apply) => {
+      const opts = options.filter(o => o.value !== '' && o.value != null);
+      const uniq = [...new Map(opts.map(o => [String(o.cmp != null ? o.cmp : o.value), o])).values()];
+      if (uniq.length > 1) { R.conflicts.push({ id, label, options: uniq, apply }); apply(uniq[0].value, R); }
+      else if (uniq.length === 1) apply(uniq[0].value, R);
+    };
+
+    // ---------------- contract & dates
+    const cv = (ctr && ctr.contractValue) || +profile.contract_value || null;
+    conflict('contract_value', 'قيمة العقد (بدون ضريبة)', [
+      { src: 'بيانات المشروع', value: +profile.contract_value || '', cmp: Math.round(+profile.contract_value || 0) },
+      { src: 'تقرير المقاول', value: ctr && ctr.contractValue || '', cmp: Math.round(ctr && ctr.contractValue || 0) }],
+      (v, R) => { R.contract_value = v; R.value_vat = money(v * 1.15); R.value_mod = money((+R.value_mod_ex || v) * 1.15); });
+    if (!R.value_vat && cv) { R.contract_value = cv; R.value_vat = money(cv * 1.15); R.value_mod = money((+R.value_mod_ex || cv) * 1.15); }
+
+    const start = X.parseDate(profile.start) || X.parseDate(ctr && ctr.info.start);
+    R.start = profile.start || (ctr && ctr.info.start || '').replace(/\//g, '-');
+    if (!R.end_contract && ctr) R.end_contract = (ctr.info.finishOriginal || '').replace(/\//g, '-');
+    conflict('end_mod', 'تاريخ النهاية المعدّل (Project End Date Modified)', [
+      { src: 'بيانات المشروع', value: profile.end_mod || '', cmp: dmy(X.parseDate(profile.end_mod)) },
+      { src: 'تقرير المقاول', value: ctr ? dmy(X.parseDate(ctr.info.finishRevised)) : '', cmp: ctr ? dmy(X.parseDate(ctr.info.finishRevised)) : '' }],
+      (v, R) => { R.end_mod = v; });
+    conflict('expected_finish', 'تاريخ الانتهاء المتوقع (Expected Finish)', [
+      { src: 'تاريخ النهاية المعدّل', value: profile.end_mod || '', cmp: dmy(X.parseDate(profile.end_mod)) },
+      { src: 'تقرير المقاول (Forecast)', value: ctr ? dmy(X.parseDate(P.forecastFinish)) : '', cmp: ctr ? dmy(X.parseDate(P.forecastFinish)) : '' }],
+      (v, R) => { R.expected_finish = v; R._forecast = v; });
+    conflict('eot_days', 'التمديد الزمني (Extension of time - Days)', [
+      { src: 'بيانات المشروع', value: profile.eot_days || '' },
+      { src: 'تقرير المقاول', value: P.eotDays == null ? '' : String(P.eotDays) }],
+      (v, R) => { R.eot_days = v; });
+
+    // ---------------- progress
+    R._planned = P.planned; R._actual = P.actual;
+    R._sv = P.sv != null ? P.sv : (P.actual != null && P.planned != null ? +(P.actual - P.planned).toFixed(2) : null);
+    R._spi = P.spi != null ? P.spi : (P.planned ? +(P.actual / P.planned).toFixed(3) : null);
+    R.planned = pct(P.planned); R.actual = pct(P.actual);
+    const endM = X.parseDate(profile.end_mod) || X.parseDate(ctr && ctr.info.finishRevised);
+    const tpCalc = (start && endM && cutoff) ? +(100 * days(start, cutoff) / days(start, endM)).toFixed(2) : null;
+    conflict('time_passed', 'نسبة الوقت المنقضي (Time passed %)', [
+      { src: 'محسوبة: من البداية لتاريخ التقرير ÷ المدة المعدّلة', value: tpCalc == null ? '' : tpCalc },
+      { src: 'تقرير المقاول (Elapsed Time %)', value: P.elapsedPct == null ? '' : P.elapsedPct }],
+      (v, R) => { R._tp = +v; R.time_passed = pct(+v); narratives(R); });
+    const ruleStatus = statusFromSV(R._sv, R.sv_threshold);
+    const ctrStatus = P.status ? P.status.replace(/\s+/g, ' ').trim() : '';
+    conflict('status', 'حالة المشروع (Project Status)', [
+      { src: 'قاعدتك: SV داخل حد ' + R.sv_threshold + '%', value: ruleStatus, cmp: ruleStatus.toLowerCase() },
+      { src: 'تقرير المقاول', value: ctrStatus, cmp: ctrStatus.toLowerCase() }],
+      (v, R) => { R.status = v; R.ms && R.ms[0] && (R.ms[0].trend = v, R.ms[0].status = v); narratives(R); });
+    if (!R.status) R.status = ruleStatus;
+    R.suspended = man.suspended || '0'; R.suspension_date = man.suspension_date || '0'; R.resumption_date = man.resumption_date || '0';
+    R.partial_handover = man.partial_handover || '0';
+    if (!R.period_days && start && X.parseDate(profile.end_contract)) R.period_days = String(days(start, X.parseDate(profile.end_contract)));
+
+    // ---------------- works (section 11) and production
+    const filt = String(R.works_filter || 'pipe diameter').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+    const works = (ctr && ctr.works || []).filter(w => w.total != null && filt.every(f => w.item.toLowerCase().includes(f)));
+    R.works = works.map(w => ({ item: w.item, month: qty(w.month || 0), cum: qty(w.cum || 0), rem: qty(w.rem), total: qty(w.total) }));
+    R._prod = works.reduce((a, w) => a + (w.month || 0), 0);
+    R._inst = works.reduce((a, w) => a + (w.cum || 0), 0);
+    R._totLen = works.reduce((a, w) => a + (w.total || 0), 0);
+
+    // ---------------- money (5.1 / 5.2)
+    const C = +R.contract_value || cv || 0;
+    const adv = ctr && ctr.advance;
+    R.adv_amt = money(adv); R.adv_pct = C && adv ? pct(100 * adv / C) : ''; R.adv_cmt = '';
+    const actAmt = C && P.actual != null ? Math.round(C * P.actual / 100) : null;
+    R._actAmt = actAmt;
+    R.act_amt = actAmt == null ? '' : money(actAmt, 0); R.act_pct = pct(P.actual); R.act_cmt = '';
+    const inv = ex && ex.invoices;
+    const invOpts = [
+      { src: 'آخر مستخلص معتمد في السيستم (تراكمي)' + (inv ? ' — مستخلص ' + inv.no : ''), value: inv ? inv.cumulative : '', cmp: inv ? inv.cumulative.toFixed(2) : '' },
+      { src: 'تقرير المقاول (Total of Processed Invoices)', value: ctr && ctr.processedInvoices || '', cmp: ctr && ctr.processedInvoices ? (+ctr.processedInvoices).toFixed(2) : '' },
+      { src: 'التراكمي قبل آخر مستخلص (السابق)', value: inv ? inv.previous : '', cmp: inv ? inv.previous.toFixed(2) : '' }];
+    R.conflicts.push({
+      id: 'inv_sub', label: 'Invoices Submitted (المبلغ التراكمي للمستخلصات)', options: [...new Map(invOpts.filter(o => o.value).map(o => [o.cmp, o])).values()],
+      apply: (v, R) => { R.inv_sub_amt = money(v); R.inv_sub_pct = C ? pct(100 * v / C) : ''; }
+    });
+    { const last = R.conflicts[R.conflicts.length - 1];
+      if (last.options.length < 1) R.conflicts.pop();
+      else { last.apply(last.options[0].value, R); if (last.options.length < 2) R.conflicts.pop(); } }
+    R.inv_sub_cmt = 'Invoiced cumulative amount';
+    R.inv_app_amt = man.inv_app ? money(man.inv_app) : ''; R.inv_app_pct = man.inv_app && C ? pct(100 * man.inv_app / C) : ''; R.inv_app_cmt = 'Paid amount';
+    const Y = cutoff ? cutoff.getFullYear() : '';
+    const nm = cutoff ? new Date(cutoff.getFullYear(), cutoff.getMonth() + 1, 1) : null;
+    const approvedYear = man.approved_year != null && man.approved_year !== '' ? +man.approved_year : null;
+    R.cash = [
+      { item: 'Approved Amount till ' + Y, amt: approvedYear == null ? '' : money(approvedYear, 0), pct: '', cmt: '' },
+      { item: 'Approved invoices to ' + (cutoff ? MON[cutoff.getMonth()] : '') + '.', amt: actAmt == null ? '' : money(actAmt, 0), pct: '', cmt: '' },
+      { item: 'Expected Amount for ' + (nm ? MON[nm.getMonth()] : '') + '.', amt: approvedYear != null && actAmt != null ? money(approvedYear - actAmt, 0) : '', pct: '', cmt: '' }];
+
+    // ---------------- VO
+    R.vo = (ctr && ctr.variations || []).map(v => ({ desc: v.desc, budget: v.value, time: v.days, sub_hq: v.sub, status: v.status, cmt: v.cmt }));
+    if (!R.vo.length && cutoff) R.vo = [{ track: 'No VO reported during ' + MONTH[cutoff.getMonth()] + ' ' + cutoff.getFullYear() }];
+
+    // ---------------- submittals
+    const fromCtr = (ctr && ctr.shopDrawings || []).map(s => ({ desc: s.desc, submitted: 1, approved: /approv/i.test(s.status) ? 1 : '—', revise: /(reject|revise|disapprov)/i.test(s.status) ? 1 : '—', pend_auth: '—', pend_eng: /under review|submitted/i.test(s.status) ? 1 : '—', overdue: '—' }));
+    const fromEx = ex && ex.submittals ? ex.submittals.map(s => ({ desc: s.desc, submitted: s.submitted, approved: s.approved, revise: s.revise, pend_auth: s.pend_auth, pend_eng: s.pend_eng, overdue: s.overdue })) : null;
+    if (fromEx && fromCtr.length && fromEx.length !== fromCtr.length) {
+      R.conflicts.push({
+        id: 'subm', label: 'Submittals الشهر', options: [
+          { src: 'سجل السيستم (Excel): ' + fromEx.length + ' طلبات', value: fromEx },
+          { src: 'تقرير المقاول: ' + fromCtr.length + ' طلبات', value: fromCtr }],
+        apply: (v, R) => { R.subm = v; }
+      });
+    }
+    R.subm = fromEx || fromCtr;
+
+    // ---------------- HILL tasks from meetings
+    R.tasks = (ctr && ctr.meetings || []).map(m => ({ item: /weekly/i.test(m.subject) ? 'Weekly progress meeting' : m.subject, date: dMonY(X.parseDate(m.date)), impact: 'Progress and recovery follow-up' }));
+    if (cutoff) R.tasks.push({ item: 'Site visits', date: MON[cutoff.getMonth()] + '-' + cutoff.getFullYear(), impact: 'Attached as appendix 01' });
+    R.comms = [];
+
+    // ---------------- WIR
+    const w = ex && ex.wir;
+    R.wir = w ? [
+      { label: 'Total WIR submitted to ' + dMonY(cutoff) + (w.lastNo ? ' (last: ' + w.lastNo + ')' : ''), count: w.total },
+      { label: 'A - Approved', count: w.A }, { label: 'B - Approved with comments', count: w.B },
+      { label: 'C - Re-submit with revision', count: w.C }, { label: 'D - Rejected', count: w.D },
+      { label: 'Under Review (Open)', count: w.open }, { label: 'Cancelled', count: w.cancel }] : (carry.wir || []);
+
+    // ---------------- NCR (system log if uploaded, otherwise contractor report)
+    const n = ctr && ctr.ncr;
+    const sysN = ex && ex.ncr;
+    const ncrCtr = n && n.open && n.open.cum != null ? { issued: (n.open.cum || 0) + (n.closed.cum || 0), closed: n.closed.cum || 0, open: n.open.cum || 0 } : null;
+    const ncrSys = sysN ? { issued: sysN.total, closed: sysN.closed, open: sysN.open } : null;
+    const setNcr = (v, R) => {
+      const D = d => d ? dMonY(d) : '—';
+      R.ncr_ti = v.issued; R.ncr_tc = v.closed; R.ncr_to = v.open;
+      const rows = [{ desc: 'Cumulative quality NCRs to ' + dMonY(cutoff), issued: v.issued, closed: v.closed, open: v.open, idate: '—', cdate: '—' }];
+      if (v === ncrSys) {
+        const seen = new Set();
+        for (const x of sysN.monthList.concat(sysN.openList)) {
+          const key = x.no + '|' + x.desc; if (seen.has(key)) continue; seen.add(key);
+          rows.push({ desc: [x.no, x.desc].filter(Boolean).join(' — '), issued: 1, closed: x.closed ? 1 : 0, open: x.closed ? 0 : 1, idate: D(x.idate), cdate: x.closed ? D(x.cdate) : '—' });
+          if (rows.length >= 12) break;
+        }
+      }
+      R.ncr = rows;
+    };
+    if (ncrSys && ncrCtr && (ncrSys.issued !== ncrCtr.issued || ncrSys.open !== ncrCtr.open)) {
+      const fmtN = v => v.issued + ' issued / ' + v.closed + ' closed / ' + v.open + ' open';
+      R.conflicts.push({ id: 'ncr', label: 'NCR — عدد الصادر والمقفول والمفتوح', options: [
+        { src: 'سجل NCR من السيستم: ' + fmtN(ncrSys), value: 'sys' }, { src: 'تقرير المقاول: ' + fmtN(ncrCtr), value: 'ctr' }],
+        apply: (v, R) => setNcr(v === 'sys' ? ncrSys : ncrCtr, R) });
+      setNcr(ncrSys, R);
+    } else if (ncrSys) setNcr(ncrSys, R);
+    else if (ncrCtr) setNcr(ncrCtr, R);
+    else { R.ncr = []; R.ncr_ti = R.ncr_tc = R.ncr_to = ''; }
+
+    // ---------------- milestone
+    R.ms = [{ name: 'Project handover and closeout', planned: '', forecast: '', variance: '', trend: '', status: '', drivers: '' }];
+
+    // ---------------- HSE
+    const h = ctr && ctr.hse;
+    const rec = h ? ['fatality', 'lti', 'illness', 'disability'].reduce((a, k) => a + ((h[k] && h[k].month) || 0), 0) : 0;
+    const mh = ctr && ctr.manpowerTotal && ctr.workHours && ctr.workDays ? ctr.manpowerTotal * ctr.workHours * ctr.workDays : null;
+    R._trir = rec && mh ? +(rec * 200000 / mh).toFixed(2) : 0;
+    R._recordable = rec;
+    if (h && !R.hser.some(x => /recordable/i.test(x.risk))) {
+      R.hser.push({ risk: rec ? rec + ' recordable incident(s)' : 'No recordable incidents', owner: 'Main Contractor', impact: rec ? 'HSE' : 'Nil', action: rec ? 'Investigate and close' : 'Continue HSE controls' });
+    }
+
+    // ---------------- history
+    R._history = JSON.parse(JSON.stringify(history || { progress: [], trir: [] }));
+    v2(R, profile, carry, history || {}, ctr, ex || {}, man);
+    finalize(R);
+    return R;
+  }
+
+
+  // ---------------------------------------------------------------- template v2 additions
+  const MKEY = s => { // "Dec 2024", "March 2025", "Oct-26", "2026-10"
+    if (!s) return null; s = String(s).trim();
+    let m = s.match(/^(\d{4})-(\d{2})/); if (m) return m[1] + '-' + m[2];
+    m = s.match(/^([A-Za-z]{3})[A-Za-z]*[\s\-]+(\d{2,4})$/);
+    if (m) { const i = MON.findIndex(x => x.toLowerCase() === m[1].toLowerCase()); if (i < 0) return null; const y = m[2].length === 2 ? '20' + m[2] : m[2]; return y + '-' + pad(i + 1); }
+    return null;
+  };
+  const addM = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return monthKey(d); };
+  const kLabel = k => { const [y, m] = k.split('-').map(Number); return MON[m - 1] + '-' + String(y).slice(2); };
+  const kSerial = k => { const [y, m] = k.split('-').map(Number); return Math.round((Date.UTC(y, m, 0) - Date.UTC(1899, 11, 30)) / 864e5); };
+
+  function v2(R, profile, carry, history, ctr, ex, man) {
+    const C = +R.contract_value || 0;
+    const cut = R._cutoff, mk = R._month;
+    R.month_title = cut ? MONTH[cut.getMonth()] + ' ' + cut.getFullYear() : '';
+    // dashboard rows (persisted + this month's reading)
+    const dash = new Map(((history.dash) || []).map(d => [d.m, d]));
+    for (const d of (ex.dash || [])) if (d && d.m) dash.set(d.m, Object.assign({}, dash.get(d.m) || {}, d));
+    R.dash = [...dash.values()].sort((a, b) => a.m < b.m ? -1 : 1);
+    const D = k => dash.get(k) || {};
+    // time passed from dashboard as another option
+    if (mk && D(mk).elapsed != null) {
+      const c = R.conflicts.find(x => x.id === 'time_passed');
+      const opt = { src: 'داشبورد NWC (نسبة المدة المنقضية)', value: +D(mk).elapsed };
+      if (c) { if (!c.options.some(o => +o.value === opt.value)) c.options.unshift(opt); }
+      else if (Math.abs((R._tp || 0) - opt.value) > 0.05) R.conflicts.push({ id: 'time_passed', label: 'نسبة الوقت المنقضي (Time passed %)', options: [opt, { src: 'محسوبة من التواريخ', value: R._tp }], apply: (v, R) => { R._tp = +v; R.time_passed = pct(+v); narratives(R); } });
+    }
+    // 5.2 cash flow
+    if (cut) {
+      const Y = cut.getFullYear(), yEnd = Y + '-12';
+      R.cf_year = String(Y);
+      const appYearPct = D(yEnd).pc != null ? +D(yEnd).pc : null;
+      const appYear = appYearPct != null ? C * appYearPct / 100 : (man.approved_year != null ? +man.approved_year : null);
+      const delPct = R._actual;
+      const delivered = delPct != null ? C * delPct / 100 : null;
+      const rows = [
+        { amt: appYear, pct: appYear != null && C ? 100 * appYear / C : null, cmt: appYearPct != null ? 'Planned cumulative to Dec-' + String(Y).slice(2) : '' },
+        { amt: delivered, pct: delPct, cmt: 'Actual cumulative to ' + kLabel(mk) },
+        { amt: appYear != null && delivered != null ? appYear - delivered : null, pct: appYear != null && delivered != null ? 100 * (appYear - delivered) / C : null, cmt: '' }];
+      for (let n = 1; n <= 3; n++) {
+        const k = addM(mk, n); R['cf_m' + n] = MON[+k.slice(5) - 1];
+        const f = D(k).fm != null ? +D(k).fm : (D(k).pm != null ? +D(k).pm : null);
+        rows.push({ amt: f != null ? C * f / 100 : null, pct: f, cmt: D(k).fm != null ? 'Forecast (dashboard)' : (f != null ? 'Planned (dashboard)' : '') });
+      }
+      rows.forEach((r, i) => { R['cf' + (i + 1) + '_amt'] = r.amt == null ? '' : money(r.amt, 0); R['cf' + (i + 1) + '_pct'] = r.pct == null ? '' : pct(r.pct); R['cf' + (i + 1) + '_cmt'] = r.cmt; });
+    }
+    // 6-month history: dashboard wins over stored values
+    for (const d of R.dash) {
+      if (d.ac == null || d.pc == null) continue;
+      const h = (R._history.progress = R._history.progress || []);
+      const i = h.findIndex(x => x.m === d.m);
+      const row = { m: d.m, label: kLabel(d.m), planned: +d.pc, actual: +d.ac };
+      if (i >= 0) h[i] = row; else h.push(row);
+    }
+    // 9 manpower & equipment
+    const mp = ctr && ctr.manpower || {}, eq = ctr && ctr.equipment || {};
+    const res = ((history.res) || []).filter(x => x.m !== mk);
+    if (mk) res.push({ m: mk, mp_p: mp.planned || 0, mp_a: mp.actual || 0, eq_p: eq.planned || 0, eq_a: eq.actual || 0 });
+    R._res = res;
+    const base = (carry.res_base && carry.res_base[0]) || {};
+    const sum = k => res.reduce((a, x) => a + (+x[k] || 0), 0) + (+base[k] || 0);
+    const vv = (a, b) => (a === '' || b === '' ? '' : String(b - a));
+    R.mp_mp = mp.planned ?? ''; R.mp_ma = mp.actual ?? ''; R.mp_mv = vv(R.mp_mp, R.mp_ma);
+    R.mp_cp = sum('mp_p'); R.mp_ca = sum('mp_a'); R.mp_cv = vv(R.mp_cp, R.mp_ca);
+    R.eq_mp = eq.planned ?? ''; R.eq_ma = eq.actual ?? ''; R.eq_mv = vv(R.eq_mp, R.eq_ma);
+    R.eq_cp = sum('eq_p'); R.eq_ca = sum('eq_a'); R.eq_cv = vv(R.eq_cp, R.eq_ca);
+    // 11 executed % for the project's category
+    const cat = +R.ex_cat || 7;
+    R.ex_cat = cat;
+    R.exrows = (R.deliv10 || []).map((d, i) => ({ cat: d.cat, p: '', c: '', r: '' }));
+    if (R._totLen) {
+      const row = R.exrows[cat - 1];
+      if (row) { row.p = pct(100 * R._prod / R._totLen); row.c = pct(100 * R._inst / R._totLen); row.r = pct(100 - 100 * R._inst / R._totLen); }
+    }
+    // 12 delayed works keep zones; 15 issues & challenges text from 19.6
+    const iss = R.issues || [];
+    R.ic_desc = iss.map(x => x.issue).filter(Boolean).join('; ');
+    R.ic_action = iss.map(x => x.action).filter(Boolean).join('; ');
+    R.ic_support = iss.map(x => x.support).filter(Boolean).join('; ');
+    R.ic_rec = 'Maintain sufficient work teams and close open site observations within the agreed periods.';
+    // 19.3 WIR numbers + chart
+    const w = ex.wir;
+    if (w) {
+      const t = w.total || 0, P = v => t ? (100 * v / t).toFixed(2) + ' %' : '0.00 %';
+      Object.assign(R, { wir_t: t, wir_tp: '100.00 %', wir_a: w.A, wir_ap: P(w.A), wir_b: w.B, wir_bp: P(w.B), wir_c: w.C, wir_cp: P(w.C), wir_d: w.D, wir_dp: P(w.D), wir_o: w.open, wir_op: P(w.open), wir_x: w.cancel, wir_xp: P(w.cancel) });
+      R._wirPie = { cats: ['A - Approved', 'B - Approved As Noted', 'C - Re-Submit With Revision', 'D - Rejected', 'Under Review (Open)', 'Cancel'], series: [[w.A, w.B, w.C, w.D, w.open, w.cancel].map(v => t ? v / t : 0)] };
+    }
+    // ongoing activities from the project map export
+    if (ex.kmz && ex.kmz.ongoing.length) R.act = ex.kmz.ongoing;
+    // site visits / meetings
+    R.tours = ex.tours || []; R.has_tours = R.tours.length > 0;
+    R.mom = ex.mom || []; R.has_mom = R.mom.length > 0;
+    if (R.tours.length) {
+      const i = R.tasks.findIndex(t => t.item === 'Site visits');
+      const row = { item: 'Site visits (' + R.tours.length + ' Jawlah tours)', date: R.tasks[i] ? R.tasks[i].date : '', impact: R.tours.reduce((a, t) => a + (+t.count || 0), 0) + ' observations raised — see 19.2' };
+      if (i >= 0) R.tasks[i] = row; else R.tasks.push(row);
+    }
+    // invoices log for chart2
+    R._inv = [];
+    let cum = 0;
+    for (const v of (ctr && ctr.invoices) || []) { const k = MKEY(v.month); if (!k || v.value == null) continue; cum += +v.value; R._inv.push({ m: k, cum }); }
+  }
+
+  // recompute values that depend on choices
+  function finalize(R) {
+    if (R._tp == null) {
+      const s = X.parseDate(R.start), e = X.parseDate(R.end_mod);
+      if (s && e && R._cutoff) { R._tp = +(100 * days(s, R._cutoff) / days(s, e)).toFixed(2); R.time_passed = pct(R._tp); }
+    }
+    const pl = X.parseDate(R.end_mod), fc = X.parseDate(R.expected_finish || R.end_mod);
+    if (R.ms && R.ms[0]) {
+      Object.assign(R.ms[0], {
+        planned: pl ? dmy(pl) : '', forecast: fc ? dmy(fc) : '', variance: pl && fc ? days(pl, fc) + ' days' : '',
+        trend: R.status, status: R.status,
+        drivers: R._sv == null ? '' : 'SV ' + pct(R._sv) + (Math.abs(R._sv) <= (+R.sv_threshold || 10) ? ' within' : ' outside') + ' the ' + (+R.sv_threshold || 10) + '% threshold'
+      });
+    }
+    if (R.issues) {
+      const row = { issue: 'Actual ' + pct(R._actual) + ' vs planned ' + pct(R._planned), date: R._cutoff ? MON[R._cutoff.getMonth()] + '-' + R._cutoff.getFullYear() : '', impact: 'SV ' + pct(R._sv) + '; ' + (Math.abs(R._sv) <= (+R.sv_threshold || 10) ? 'within threshold' : 'outside threshold'), action: 'Monitor weekly production', support: 'Maintain recovery actions', due: R._cutoff ? MON[(R._cutoff.getMonth() + 1) % 12] + '-' + (R._cutoff.getFullYear() + (R._cutoff.getMonth() === 11 ? 1 : 0)) : '' };
+      const i = R.issues.findIndex(x => /^Actual\s/.test(x.issue || ''));
+      if (R._actual != null) { if (i >= 0) R.issues[i] = row; else R.issues.push(row); }
+    }
+    narratives(R);
+  }
+
+  // flatten R into the token map the Word engine needs
+  function tokens(R) {
+    const T = {};
+    for (const [k, v] of Object.entries(R)) if (!k.startsWith('_') && (typeof v !== 'object' || v === null)) T[k] = v;
+    for (const k of ['cash', 'sched', 'vo', 'deliv', 'works', 'zones', 'subm', 'tasks', 'comms', 'att', 'wir', 'ncr', 'ms', 'issues', 'hser']) T[k] = R[k] || [];
+    const box = b => b ? '☒' : '☐';
+    (R.dep || []).forEach((d, i) => { T['dep' + (i + 1) + '_yn'] = d.yn; T['dep' + (i + 1) + '_name'] = d.name; T['dep' + (i + 1) + '_cmt'] = d.cmt; });
+    (R.pmm || []).forEach((p, i) => { T['pmm' + (i + 1) + '_c'] = box(p.val === 'c'); T['pmm' + (i + 1) + '_n'] = box(p.val === 'n'); T['pmm' + (i + 1) + '_e'] = p.eval; });
+    (R.hse || []).forEach((p, i) => { for (const c of 'bfg') T['hse' + (i + 1) + '_' + c] = box(p.val === c); });
+    (R.pe || []).forEach((p, i) => {
+      ['b', 'f', 'g'].forEach((c, j) => { T['pe' + (i + 1) + '_' + j] = box(p.period === c); T['pe' + (i + 1) + '_' + (j + 3)] = box(p.begin === c); });
+      T['pe' + (i + 1) + '_cmt'] = p.cmt;
+    });
+    T.contractor_pm = R.contractor_pm; T.consultant_pm = R.consultant_pm;
+    let n = 0, prevOrg = null;
+    (R.att || []).slice(0, 8).forEach((a, i) => {
+      const k = 'att' + (i + 1), on = !!String(a.name || '').trim();
+      T[k] = on; T[k + '_name'] = a.name; T[k + '_pos'] = a.pos;
+      if (on) { n++; T[k + '_n'] = n; const same = prevOrg === a.org; T[k + '_org'] = same ? '' : a.org; T[k + '_vm'] = same ? 'continue' : 'restart'; prevOrg = a.org; }
+    });
+    const st = String(R.status || '').toLowerCase();
+    T.st_ontrack = /on ?schedule|on ?track|ahead/.test(st); T.st_delayed = /delay|behind/.test(st); T.st_troubled = /troubl|critical/.test(st);
+    if (!T.st_ontrack && !T.st_delayed && !T.st_troubled) T.st_ontrack = T.st_delayed = T.st_troubled = true;
+    (R.deliv10 || []).forEach((d, i) => { T['d' + (i + 1)] = d.text; });
+    (R.exrows || []).forEach((e, i) => { T['ex' + (i + 1) + '_p'] = e.p; T['ex' + (i + 1) + '_c'] = e.c; T['ex' + (i + 1) + '_r'] = e.r; });
+    for (const k of ['risks', 'act', 'tours', 'mom']) T[k] = R[k] || [];
+    return T;
+  }
+
+  function chartData(R) {
+    const hist = (R._history && R._history.progress || []).filter(p => !R._month || p.m !== R._month);
+    if (R._month && R._planned != null) hist.push({ m: R._month, label: monthLabel(R._cutoff), planned: R._planned, actual: R._actual });
+    hist.sort((a, b) => a.m < b.m ? -1 : 1);
+    const six = hist.filter(p => !R._month || p.m <= R._month).slice(-6);
+    const tr = (R._history && R._history.trir || []).filter(p => !R._month || p.m !== R._month);
+    if (R._month) tr.push({ m: R._month, label: MON[R._cutoff.getMonth()], v: +R._trir || 0 });
+    tr.sort((a, b) => a.m < b.m ? -1 : 1);
+    const t6 = tr.slice(-6);
+    return {
+      progress: six, trir: t6,
+      charts: {
+        'chart1.xml': { cats: six.map(p => p.label), catNums: six.map(p => kSerial(p.m)), series: [six.map(p => p.planned / 100), six.map(p => p.actual / 100)] },
+        'chart2.xml': chart2(R),
+        'chart3.xml': R._wirPie || null,
+        'chart4.xml': { cats: t6.map(p => p.label), series: [t6.map(p => p.v), t6.map(() => 0.5)] }
+      }
+    };
+  }
+
+  function chart2(R) {
+    const inv = R._inv || []; if (!inv.length || !R._month) return null;
+    const C = +R.contract_value || 0;
+    const prog = new Map(((R._history && R._history.progress) || []).map(p => [p.m, p.actual]));
+    if (R._month && R._actual != null) prog.set(R._month, R._actual);
+    const keys = []; for (let k = inv[0].m; k <= R._month; k = addM(k, 1)) keys.push(k);
+    const invMap = new Map(); let last = 0;
+    for (const k of keys) { const hit = inv.filter(x => x.m === k); if (hit.length) last = hit[hit.length - 1].cum; invMap.set(k, last); }
+    return { cats: keys.map(kLabel), catNums: keys.map(kSerial), series: [keys.map(k => Math.round(invMap.get(k))), keys.map(k => prog.has(k) ? Math.round(C * prog.get(k) / 100) : null)] };
+  }
+
+  const api = { compose, finalize, tokens, chartData, narratives, DEFAULT_CARRY, PROFILE_KEYS, fmt: { money, qty, pct, dmy, dMonY, monthLabel, monthKey, MON, MONTH } };
+  if (typeof module !== 'undefined') module.exports = api; else root.Compose = api;
+})(this);
+
+</script>
+<script>
+// Fills base.docx (tokenised HILL template) with data. Works in browser and Node (needs JSZip).
+(function (root) {
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const val = s => esc(s).replace(/\r?\n/g, '</w:t><w:br/><w:t xml:space="preserve">');
+
+  function enclosing(xml, pos, open, close) {
+    // nearest <w:tr ...> / <w:p ...> start before pos (not <w:trPr>, <w:pPr>)
+    const re = new RegExp('<' + open + '[ >]', 'g');
+    let start = -1, m;
+    while ((m = re.exec(xml)) && m.index < pos) start = m.index;
+    if (start < 0) return null;
+    const end = xml.indexOf('</' + open + '>', pos);
+    if (end < 0) return null;
+    return [start, end + close.length];
+  }
+  const inRow = (xml, pos) => {
+    const tr = enclosing(xml, pos, 'w:tr', '</w:tr>');
+    if (!tr) return null;
+    // make sure the row actually contains pos and no row closes between start and pos
+    const between = xml.slice(tr[0], pos);
+    return between.includes('</w:tr>') ? null : tr;
+  };
+
+  function conditionals(xml, data) {
+    const re = /\{\{\?(\w+)\}\}/;
+    let m;
+    while ((m = re.exec(xml))) {
+      const on = !!data[m[1]];
+      if (on) { xml = xml.slice(0, m.index) + xml.slice(m.index + m[0].length); continue; }
+      const span = inRow(xml, m.index) || enclosing(xml, m.index, 'w:p', '</w:p>');
+      xml = xml.slice(0, span[0]) + xml.slice(span[1]);
+    }
+    return xml;
+  }
+
+  function loops(xml, data) {
+    const re = /\{\{@(\w+)\}\}/;
+    let m;
+    while ((m = re.exec(xml))) {
+      const name = m[1];
+      const span = inRow(xml, m.index);
+      const row = xml.slice(span[0], span[1]).replace(m[0], '');
+      let list = data[name] || [];
+      const empty = !list.length;
+      if (empty) list = [{}];
+      const out = list.map((it, i) => row.replace(new RegExp('\\{\\{' + name + '\\.([#\\w]+)\\}\\}', 'g'),
+        (_, f) => f === '#' ? (empty ? '' : String(i + 1)) : val(it[f]))).join('');
+      xml = xml.slice(0, span[0]) + out + xml.slice(span[1]);
+    }
+    return xml;
+  }
+
+  // drawings marked descr="HIDE_UNLESS:flag" are removed unless data[flag] is truthy
+  function hideDrawings(xml, data) {
+    const re = /descr="HIDE_UNLESS:(\w+)"/;
+    let m;
+    while ((m = re.exec(xml))) {
+      const pos = m.index;
+      if (data[m[1]]) { xml = xml.slice(0, pos) + 'descr=""' + xml.slice(pos + m[0].length); continue; }
+      const ac = xml.lastIndexOf('<mc:AlternateContent', pos), acEnd = xml.lastIndexOf('</mc:AlternateContent>', pos);
+      let a, b;
+      if (ac > acEnd) { a = ac; b = xml.indexOf('</mc:AlternateContent>', pos) + '</mc:AlternateContent>'.length; }
+      else { a = xml.lastIndexOf('<w:drawing>', pos); b = xml.indexOf('</w:drawing>', pos) + '</w:drawing>'.length; }
+      xml = xml.slice(0, a) + xml.slice(b);
+    }
+    return xml;
+  }
+
+  function simple(xml, data) {
+    return xml.replace(/\{\{([\w]+)\}\}/g, (_, k) => val(data[k]));
+  }
+
+  function updateChart(xml, spec) {
+    const cats = spec.cats, series = spec.series;
+    let i = 0;
+    return xml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, ser => {
+      const vals = series[i++];
+      if (!vals) return ser;
+      let catXml;
+      const oldCat = (ser.match(/<c:cat>[\s\S]*?<\/c:cat>/) || [''])[0];
+      if (spec.catNums && /<c:numRef>/.test(oldCat)) {
+        const fmt = (oldCat.match(/<c:formatCode>[\s\S]*?<\/c:formatCode>/) || ['<c:formatCode>mmm\\-yy</c:formatCode>'])[0];
+        catXml = '<c:cat><c:numRef><c:f>Sheet1!$A$2:$A$' + (spec.catNums.length + 1) + '</c:f><c:numCache>' + fmt + '<c:ptCount val="' + spec.catNums.length + '"/>' +
+          spec.catNums.map((c, j) => '<c:pt idx="' + j + '"><c:v>' + c + '</c:v></c:pt>').join('') + '</c:numCache></c:numRef></c:cat>';
+      } else {
+        catXml = '<c:cat><c:strRef><c:f>Sheet1!$A$2:$A$' + (cats.length + 1) + '</c:f><c:strCache><c:ptCount val="' + cats.length + '"/>' +
+          cats.map((c, j) => '<c:pt idx="' + j + '"><c:v>' + esc(c) + '</c:v></c:pt>').join('') + '</c:strCache></c:strRef></c:cat>';
+      }
+      ser = ser.replace(/<c:cat>[\s\S]*?<\/c:cat>/, catXml);
+      ser = ser.replace(/(<c:val>[\s\S]*?<c:numCache>)([\s\S]*?)(<\/c:numCache>)/, (all, a, inner, c) => {
+        const fmt = (inner.match(/<c:formatCode>[\s\S]*?<\/c:formatCode>/) || [''])[0];
+        const pts = vals.map((v, j) => v == null || v === '' || isNaN(v) ? '' : '<c:pt idx="' + j + '"><c:v>' + Number(v) + '</c:v></c:pt>').join('');
+        return a + fmt + '<c:ptCount val="' + vals.length + '"/>' + pts + c;
+      });
+      // drop per-point label/colour overrides that pointed at old indexes beyond the new length
+      return ser;
+    });
+  }
+
+  async function addMedia(zip, ext) {
+    const ct = await zip.file('[Content_Types].xml').async('string');
+    if (!new RegExp('Extension="' + ext + '"', 'i').test(ct)) {
+      const mime = ext === 'png' ? 'image/png' : 'image/jpeg';
+      zip.file('[Content_Types].xml', ct.replace('<Default ', '<Default Extension="' + ext + '" ContentType="' + mime + '"/><Default '));
+    }
+  }
+
+  async function images(zip, xml, imgs) {
+    let rels = await zip.file('word/_rels/document.xml.rels').async('string');
+    const re = /<w:drawing>(?:(?!<\/w:drawing>)[\s\S])*?name="SLOT_(\w+)"[\s\S]*?<\/w:drawing>/g;
+    const done = new Set();
+    let out = '', last = 0, m;
+    while ((m = re.exec(xml))) {
+      const name = m[1], d = m[0];
+      out += xml.slice(last, m.index); last = m.index + d.length;
+      const img = imgs[name];
+      if (!img || !img.bytes) { continue; }  // drop empty slot
+      const rid = (d.match(/r:embed="(\w+)"/) || [])[1];
+      const ext = img.ext || 'png';
+      const path = 'media/slot_' + name + '.' + ext;
+      await addMedia(zip, ext);
+      zip.file('word/' + path, img.bytes);
+      if (!done.has(rid)) {
+        rels = rels.replace(new RegExp('(<Relationship[^>]*Id="' + rid + '"[^>]*Target=")[^"]*(")'), '$1' + path + '$2')
+                   .replace(new RegExp('(<Relationship[^>]*Target=")[^"]*("[^>]*Id="' + rid + '")'), '$1' + path + '$2');
+        done.add(rid);
+      }
+      const cx = +d.match(/<wp:extent cx="(\d+)"/)[1], cy = +d.match(/<wp:extent cx="\d+" cy="(\d+)"/)[1];
+      let ncx = cx, ncy = Math.round(cx * img.h / img.w);
+      if (ncy > cy) { ncy = cy; ncx = Math.round(cy * img.w / img.h); }
+      out += d.replace(/cx="\d+" cy="\d+"/g, 'cx="' + ncx + '" cy="' + ncy + '"');
+    }
+    out += xml.slice(last);
+    zip.file('word/_rels/document.xml.rels', rels);
+    return out;
+  }
+
+  async function render(JSZip, baseBuf, data, imgs, charts) {
+    const zip = await JSZip.loadAsync(baseBuf);
+    let xml = await zip.file('word/document.xml').async('string');
+    xml = hideDrawings(xml, data);
+    xml = conditionals(xml, data);
+    xml = loops(xml, data);
+    xml = simple(xml, data);
+    xml = await images(zip, xml, imgs || {});
+    zip.file('word/document.xml', xml);
+    for (const [file, c] of Object.entries(charts || {})) {
+      const f = zip.file('word/charts/' + file);
+      if (f && c) zip.file('word/charts/' + file, updateChart(await f.async('string'), c));
+    }
+    return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  }
+
+  const api = { render, updateChart };
+  if (typeof module !== 'undefined') module.exports = api; else root.ReportEngine = api;
+})(this);
+
+</script>
+<script>
+// Draws the General Layout and the Ongoing Works maps from KMZ lines on top of bundled OSM tiles.
+(function (root) {
+  const COL = { executed: '#097138', not_started: '#be1e1e', ongoing: '#ffc800', other: '#888888' };
+  let INDEX = null; const ATLAS = {};
+  async function loadIndex(base) {
+    if (INDEX) return INDEX;
+    const r = await fetch(base + 'index.json'); if (!r.ok) throw new Error('map tiles index missing');
+    return (INDEX = await r.json());
+  }
+  function loadAtlas(base, name) {
+    if (!ATLAS[name]) ATLAS[name] = new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('tile atlas ' + name)); im.src = base + name; });
+    return ATLAS[name];
+  }
+  const px = (lon, lat, z) => {
+    const n = 256 * 2 ** z, s = Math.sin(lat * Math.PI / 180);
+    return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
+  };
+  async function basemap(g, base, z, left, top, W, H, scale) {
+    const idx = await loadIndex(base);
+    g.fillStyle = '#f2efe9'; g.fillRect(0, 0, W, H);
+    const t0x = Math.floor(left / 256), t1x = Math.floor((left + W / scale) / 256), t0y = Math.floor(top / 256), t1y = Math.floor((top + H / scale) / 256);
+    let missing = 0;
+    for (let tx = t0x; tx <= t1x; tx++) for (let ty = t0y; ty <= t1y; ty++) {
+      const e = idx[z + '/' + tx + '/' + ty];
+      if (!e) { missing++; continue; }
+      const im = await loadAtlas(base, e[0]);
+      g.drawImage(im, e[1] * 256, e[2] * 256, 256, 256, Math.round((tx * 256 - left) * scale), Math.round((ty * 256 - top) * scale), Math.ceil(256 * scale) + 1, Math.ceil(256 * scale) + 1);
+    }
+    return missing;
+  }
+  function drawLines(g, lines, z, left, top, scale, wScale) {
+    const proj = l => l.pts.map(([lo, la]) => { const [x, y] = px(lo, la, z); return [(x - left) * scale, (y - top) * scale]; });
+    const path = P => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const ok = lines.filter(l => l.pts && l.pts.length >= 2);
+    for (const st of ['not_started', 'other', 'executed']) {
+      g.strokeStyle = COL[st]; g.lineWidth = 5 * wScale;
+      for (const l of ok.filter(l => l.status === st)) path(proj(l));
+    }
+    const on = ok.filter(l => l.status === 'ongoing').map(proj);
+    g.strokeStyle = '#3c2800'; g.lineWidth = 13 * wScale; on.forEach(path);
+    g.strokeStyle = COL.ongoing; g.lineWidth = 9 * wScale; on.forEach(path);
+  }
+  function legend(g, x, y, title, totals, scale) {
+    const items = [['ongoing', 'Ongoing works'], ['executed', 'Executed'], ['not_started', 'Not started']];
+    const W = 430 * scale, H = (70 + 44 * items.length) * scale;
+    g.fillStyle = 'rgba(255,255,255,0.93)'; g.fillRect(x, y, W, H);
+    g.strokeStyle = '#003d84'; g.lineWidth = 2; g.strokeRect(x, y, W, H);
+    g.fillStyle = '#003d84'; g.font = 'bold ' + Math.round(26 * scale) + 'px Arial'; g.textBaseline = 'top'; g.fillText(title, x + 18, y + 12);
+    g.font = Math.round(20 * scale) + 'px Arial';
+    items.forEach(([k, lab], i) => {
+      const yy = y + (52 + 44 * i) * scale;
+      g.strokeStyle = COL[k]; g.lineWidth = 9 * scale; g.beginPath(); g.moveTo(x + 20, yy + 12 * scale); g.lineTo(x + 80 * scale, yy + 12 * scale); g.stroke();
+      g.fillStyle = '#1e1e1e'; g.fillText(lab + '  ' + ((totals[k] || 0) / 1000).toFixed(2) + ' km', x + 95 * scale, yy);
+    });
+  }
+  function attribution(g, W, H) {
+    const t = '© OpenStreetMap contributors'; g.font = '18px Arial'; const w = g.measureText(t).width;
+    g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(W - w - 20, H - 30, w + 20, 30); g.fillStyle = '#555'; g.textBaseline = 'middle'; g.fillText(t, W - w - 10, H - 15);
+  }
+  function bbox(lines) {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const l of lines) for (const [lo, la] of l.pts || []) { a = Math.min(a, lo); b = Math.max(b, lo); c = Math.min(c, la); d = Math.max(d, la); }
+    return [a, b, c, d];
+  }
+  function toPng(canvas) { return new Promise(r => canvas.toBlob(async bl => r({ bytes: new Uint8Array(await bl.arrayBuffer()), ext: 'jpeg', w: canvas.width, h: canvas.height, url: URL.createObjectURL(bl) }), 'image/jpeg', 0.9)); }
+
+  async function layout(kmz, base, title) {
+    const W = 2000, H = 1330, z = 12;
+    const [lo0, lo1, la0, la1] = bbox(kmz.lines);
+    const [x0, y1] = px(lo0, la0, z), [x1, y0] = px(lo1, la1, z);
+    const scale = Math.min(W / ((x1 - x0) * 1.16), H / ((y1 - y0) * 1.16), 1.25);
+    const left = (x0 + x1) / 2 - W / 2 / scale, top = (y0 + y1) / 2 - H / 2 / scale;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const miss = await basemap(g, base, z, left, top, W, H, scale);
+    drawLines(g, kmz.lines, z, left, top, scale, 1);
+    legend(g, 20, 20, title || 'Project Layout', kmz.totals, 1);
+    attribution(g, W, H);
+    const out = await toPng(c); out.missing = miss; return out;
+  }
+
+  async function ongoing(kmz, base, distEn) {
+    const groups = new Map();
+    for (const l of kmz.lines.filter(l => l.status === 'ongoing')) { const g = groups.get(l.district) || []; g.push(l); groups.set(l.district, g); }
+    const list = [...groups.entries()].map(([d, ls]) => ({ d, ls, len: ls.reduce((a, l) => a + l.len, 0) })).sort((a, b) => b.len - a.len).slice(0, 6);
+    if (!list.length) return null;
+    const PW = 980, PH = 620, cols = list.length === 1 ? 1 : 2, rowsN = Math.ceil(list.length / cols);
+    const W = cols * PW + (cols + 1) * 10, H = rowsN * PH + (rowsN + 1) * 10 + 70;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    let miss = 0;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i], z = 15;
+      const [lo0, lo1, la0, la1] = bbox(it.ls);
+      const [x0, y1] = px(lo0, la0, z), [x1, y0] = px(lo1, la1, z);
+      const scale = Math.max(0.6, Math.min(PW / ((x1 - x0) * 1.5 + 1), PH / ((y1 - y0) * 1.5 + 1), 2.2));
+      const left = (x0 + x1) / 2 - PW / 2 / scale, top = (y0 + y1) / 2 - PH / 2 / scale;
+      const pc = document.createElement('canvas'); pc.width = PW; pc.height = PH; const pg = pc.getContext('2d');
+      miss += await basemap(pg, base, z, left, top, PW, PH, scale);
+      drawLines(pg, kmz.lines, z, left, top, scale, 1.3);
+      const name = (i + 1) + '. ' + (distEn[it.d] || it.d) + ' — ' + Math.round(it.len) + ' m';
+      pg.font = 'bold 26px Arial'; pg.textBaseline = 'top'; const tw = pg.measureText(name).width;
+      pg.fillStyle = 'rgba(0,61,132,0.93)'; pg.fillRect(10, 10, tw + 24, 40); pg.fillStyle = '#fff'; pg.fillText(name, 22, 17);
+      g.drawImage(pc, 10 + (i % cols) * (PW + 10), 10 + Math.floor(i / cols) * (PH + 10));
+    }
+    const y = H - 50; g.font = '24px Arial'; g.textBaseline = 'middle';
+    [['ongoing', 'Ongoing works', 20], ['executed', 'Executed', 300], ['not_started', 'Not started', 520]].forEach(([k, lab, x]) => {
+      g.strokeStyle = COL[k]; g.lineWidth = 10; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 60, y); g.stroke(); g.fillStyle = '#1e1e1e'; g.fillText(lab, x + 72, y);
+    });
+    g.fillStyle = '#5a5a5a'; const t = '© OpenStreetMap contributors'; g.fillText(t, W - g.measureText(t).width - 20, y);
+    const out = await toPng(c); out.missing = miss; out.groups = list.length; return out;
+  }
+  const api = { layout, ongoing };
+  if (typeof module !== 'undefined') module.exports = api; else root.MapDraw = api;
+})(this);
+
+</script>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids) if (c != null) e.append(c);
+  return e;
+};
+const F = Compose.fmt;
+const parseXml = s => new DOMParser().parseFromString(s, 'application/xml');
+const numIn = s => { const t = String(s == null ? '' : s).replace(/[,\s%]/g, ''); return t === '' || isNaN(+t) ? null : +t; };
+
+// ------------------------------------------------------------ state
+let db = null, assets = null, downloads = null, sample = null, PROJ = 'projects';
+const TEAM = 'team';
+const where = scope => scope === 'team' ? TEAM : PROJ;
+let projects = [], P = null, files = [], R = null, CTR = null, IMG = {}, chosen = {}, edited = {};
+let PDFS = {};        // file name -> {doc, pages:[text]}
+
+const SEL3 = [['b', 'Bad'], ['f', 'Fair'], ['g', 'Good']];
+const LISTS = {
+  dash: [['m', 'Month (YYYY-MM)'], ['elapsed', 'Elapsed %'], ['pm', 'Planned monthly %'], ['pc', 'Planned cum. %'], ['am', 'Actual monthly %'], ['ac', 'Actual cum. %'], ['fm', 'Forecast monthly %'], ['fc', 'Forecast cum. %']],
+  sched: [['name', 'Schedule'], ['sub', 'Submission Date'], ['app', 'Approval Date'], ['impact', 'Time Impact (Days)']],
+  vo: [['track', 'Letter Tracking No.'], ['po', 'P.O (ERP)'], ['no', 'V.O No.'], ['desc', 'V.O Description'], ['budget', 'Budget Impact'], ['time', 'Time Impact'], ['sub_hq', 'Submission to H.Q'], ['sub_comm', 'Submission to Committee'], ['ball', 'Ball In Court'], ['po_date', 'P.O Issuing'], ['status', 'V.O Status'], ['cmt', 'Comments']],
+  risks: [['code', 'Risk Code'], ['title', 'Risk Title', 'ta'], ['desc', 'Risk Description', 'ta'], ['date', 'Date Identified'], ['q', 'Quality'], ['c', 'Cost'], ['s', 'Schedule'], ['owner', 'Risk Owner'], ['mit', 'Mitigation Action', 'ta'], ['aowner', 'Action Owner'], ['status', 'Risk Status']],
+  deliv10: [['cat', 'Category', 'ro'], ['text', 'Deliverables', 'ta']],
+  exrows: [['cat', 'Item', 'ro'], ['p', 'For Reported period (%)'], ['c', 'Cumulative (%)'], ['r', 'Remaining (%)']],
+  works: [['item', 'Item'], ['month', 'Month Executed'], ['cum', 'Cumulative'], ['rem', 'Remaining'], ['total', 'Total Contractual']],
+  zones: [['zone', 'Delayed Works'], ['reasons', 'Reasons'], ['impact', 'Impact'], ['recovery', 'Recovery Plan']],
+  subm: [['desc', 'Description'], ['submitted', 'Submitted'], ['approved', 'Approved'], ['revise', 'Revise/Resubmit'], ['pend_auth', 'Pending w/ Authorities'], ['pend_eng', 'Pending w/ Engineer'], ['overdue', 'Overdue']],
+  dep: [['rel', 'Relation', 'ro'], ['yn', 'Yes / No'], ['name', 'Name of the other project'], ['cmt', 'Comments']],
+  pmm: [['item', 'Item', 'ro'], ['val', 'Status', 'sel', [['c', 'Committed'], ['n', 'Not Committed']]], ['eval', 'Evaluation (%)']],
+  tasks: [['item', 'Item (Site Visit, Meetings…)'], ['date', 'Date'], ['impact', 'Impact']],
+  comms: [['letter', 'Letter No.'], ['desc', 'Description', 'ta'], ['owner', 'Owner'], ['cmt', 'Comments']],
+  att: [['org', 'Org.', 'ro'], ['name', 'Name'], ['pos', 'Position'], ['sig_url', 'Signature', 'sig']],
+  act: [['activity', 'Ongoing Activities'], ['color', 'Color Code']],
+  tours: [['no', 'Tour No.'], ['date', 'Date'], ['loc', 'Location'], ['count', 'Obs.'], ['obs', 'Observations / Action', 'ta']],
+  mom: [['meeting', 'Meeting'], ['item', 'Directive to Contractor', 'ta'], ['resp', 'Responsible'], ['due', 'Due Date']],
+  ncr: [['desc', 'NCR Description'], ['issued', 'Issued'], ['closed', 'Closed'], ['open', 'Open'], ['idate', 'Issued Date'], ['cdate', 'Closer Date']],
+  ms: [['name', 'Milestone'], ['planned', 'Planned Date'], ['forecast', 'Actual / Forecast'], ['variance', 'Variance'], ['trend', 'Trend'], ['status', 'Current Status'], ['drivers', 'Key Drivers']],
+  issues: [['issue', 'Issue / Challenge', 'ta'], ['date', 'Date Of Occurrence'], ['impact', 'Impact'], ['action', 'Action Taken'], ['support', 'Required Support']],
+  hse: [['item', 'HSE Key Element', 'ro'], ['val', 'Evaluate', 'sel', SEL3]],
+  hser: [['risk', 'Risk Or Issue'], ['owner', 'Owner'], ['impact', 'Impact'], ['action', 'Action']],
+  pe: [['party', 'Party', 'ro'], ['period', 'For Report Period', 'sel', SEL3], ['begin', 'From The Beginning', 'sel', SEL3], ['cmt', 'Comments']],
+  hist6: [['label', 'Month'], ['planned', 'Planned %'], ['actual', 'Actual %']],
+  res_base: [['mp_p', 'Manpower planned before tracking'], ['mp_a', 'Manpower actual before tracking'], ['eq_p', 'Equipment planned before tracking'], ['eq_a', 'Equipment actual before tracking']]
+};
+const FIXED_ROWS = new Set(['dep', 'pmm', 'hse', 'pe', 'att', 'deliv10', 'exrows', 'res_base']);
+
+const SECTIONS = [
+  { t: 'Cover', ar: 'الغلاف + التوقيعات', src: 'بيانات المشروع', f: [['proj_name_en', 'Project name (EN)'], ['proj_name_ar', 'اسم المشروع (عربي)', 'ar'], ['proj_loc_ar', 'موقع المشروع (عربي)', 'ar'], ['business_unit', 'Business unit'], ['report_no', 'Identifying Number'], ['date_en', 'Date (EN)'], ['date_ar', 'التاريخ (عربي)', 'ar']], imgs: ['sig_nwc', 'sig_hill'] },
+  { t: '1- Project Data', src: 'بيانات المشروع + تقرير المقاول', f: [['po', 'P.O Number'], ['op_id', 'Operational ID'], ['contract_value', 'Contract value (without VAT)'], ['value_vat', 'Project Value with VAT'], ['value_mod_ex', 'Modified value (without VAT)'], ['value_mod', 'Modified Project Value'], ['contractor', 'Contractor Name'], ['contractor_pm', 'Contractor PM / Tel.'], ['consultant', 'Consultant Name'], ['consultant_pm', 'Consultant PM / Tel.'], ['start', 'Project Start Date'], ['end_contract', 'End Date (Contractual)'], ['end_mod', 'End Date (Modified)'], ['period_days', 'Project Period (Days)'], ['eot_days', 'Extension of time (Days)'], ['classification', 'Project Classification'], ['status', 'Project Status'], ['time_passed', 'Time passed (%)'], ['planned', 'Planned progress (%)'], ['actual', 'Actual progress (%)'], ['suspended', 'Suspended works (%)'], ['suspension_date', 'Suspension Date'], ['resumption_date', 'Resumption Date'], ['expected_finish', 'Expected Finish Date'], ['partial_handover', 'Partial Handover Date']] },
+  { t: '2- Project Scope, Goal & Targeted Districts', src: 'بيانات المشروع', f: [['scope', 'Scope', 'ta'], ['goal', 'Goal & Effect', 'ta'], ['districts', 'City/Districts', 'ta']] },
+  { t: '3- General Layout', src: 'خريطة المشروع (بتتحفظ)', imgs: ['layout'], map: true },
+  { t: '4- Past 6 Months Progress Tracking', src: 'الداشبورد + الشهور اللي فاتت', list: 'hist6' },
+  { t: '5.1 Invoices and progress curve', src: 'تقرير المقاول + لوج المستخلصات', f: [['adv_amt', 'Advance Payment'], ['adv_pct', 'Advance %'], ['act_amt', 'Actual progress (SAR)'], ['act_pct', 'Actual progress %'], ['inv_sub_amt', 'Invoices Submitted'], ['inv_sub_pct', 'Invoices Submitted %'], ['inv_app_amt', 'Invoices Approved'], ['inv_app_pct', 'Invoices Approved %']], hint: 'الرسم البياني: Actual Invoice Cost Cumulative من لوج المستخلصات، وPhysical Progress (EV) = الفعلي التراكمي × قيمة العقد.' },
+  { t: '5.2 Cash Flow', src: 'داشبورد NWC (Project Cash Flow)', f: [['cf1_amt', 'Approved Amount for the year'], ['cf1_pct', '%'], ['cf2_amt', 'Total Amount Delivered'], ['cf2_pct', '%'], ['cf3_amt', 'Total Amount Remaining'], ['cf3_pct', '%'], ['cf4_amt', 'Expected Amount — month +1'], ['cf4_pct', '%'], ['cf5_amt', 'Expected Amount — month +2'], ['cf5_pct', '%'], ['cf6_amt', 'Expected Amount — month +3'], ['cf6_pct', '%']], list: 'dash', dashAI: true, hint: 'جدول الداشبورد تحت بيتحفظ مع المشروع. ارفع صورة الداشبورد كل شهر وClaude يقراها، أو عدّل الأرقام بإيدك. لو عدّلت الجدول دوس "أعد الحساب".' },
+  { t: '6- Time Schedule Submission & Approval', src: 'الشهر اللي فات', list: 'sched' },
+  { t: '7- Variation Orders Status', src: 'تقرير المقاول', list: 'vo' },
+  { t: '8- Project Risks', src: 'سجل المخاطر (الشهر اللي فات)', list: 'risks' },
+  { t: '9- Resources Manpower and Equipment', src: 'تقرير المقاول + التراكمي', f: [['mp_mp', 'Manpower month — Planned'], ['mp_ma', 'Manpower month — Actual'], ['mp_mv', 'Manpower month — Variance'], ['mp_cp', 'Manpower cumulative — Planned'], ['mp_ca', 'Manpower cumulative — Actual'], ['mp_cv', 'Manpower cumulative — Variance'], ['eq_mp', 'Equipment month — Planned'], ['eq_ma', 'Equipment month — Actual'], ['eq_mv', 'Equipment month — Variance'], ['eq_cp', 'Equipment cumulative — Planned'], ['eq_ca', 'Equipment cumulative — Actual'], ['eq_cv', 'Equipment cumulative — Variance']], imgs: ['manpower', 'equipment'], hint: 'التراكمي = مجموع الشهور المحفوظة + الرصيد قبل بدء التتبع (في إعدادات المشروع).' },
+  { t: '10- Project Deliverables (Scope)', src: 'بيانات المشروع', list: 'deliv10' },
+  { t: '11- Executed & Remaining Works', src: 'جدول الكميات في تقرير المقاول', list: 'exrows', hint: 'النسب بتتحسب من بنود المواسير (فلتر البنود في الإعدادات) للفئة المختارة.' },
+  { t: '12- Delayed Works', src: 'الشهر اللي فات', list: 'zones', f: [['analysis', 'Analysis paragraph (red, under the table)', 'ta']], zonesAI: true },
+  { t: '13- Submittals Status', src: 'سجل السيستم / تقرير المقاول', list: 'subm' },
+  { t: '14- Procurement Update', src: 'صورة سجل المشتريات', imgs: ['procurement'], f: [['procurement_note', 'Note under the picture']] },
+  { t: '15- Issues & Challenges', src: 'من جدول 19.6', f: [['ic_desc', 'Challenge / Issue Description', 'ta'], ['ic_action', 'Action Taken / Action needed', 'ta'], ['ic_support', 'Required Support', 'ta'], ['ic_rec', 'Recommendations', 'ta']] },
+  { t: '16- Project Dependency & Relations', src: 'الشهر اللي فات', list: 'dep' },
+  { t: '17- PMM Compliance', src: 'الشهر اللي فات', list: 'pmm' },
+  { t: '18.1 HILL Team Tasks & Actions', src: 'الاجتماعات + الجولات', list: 'tasks' },
+  { t: '18.2 Communications', src: 'إيميلات وخطابات الشهر (منك)', list: 'comms', hint: 'اكتب خطابات وإيميلات الشهر هنا، أو ابعتهالي وأنا أضيفها.' },
+  { t: '19.1 Attendees', src: 'الشهر اللي فات', list: 'att', hint: 'كل شخص بتوقيعه. لو اتغيّر حد اكتب الاسم الجديد وارفع توقيعه.' },
+  { t: '19.2 Progress Tracking', src: 'خريطة + أنشطة + جولاتك', imgs: ['progmap'], list: 'act', f: [['progress_text', 'Paragraph', 'ta']], extraLists: ['tours'], toursAI: true },
+  { t: '19.3 Work Inspection Requests (WIR)', src: 'سجل WIR من السيستم', f: [['wir_t', 'Total'], ['wir_a', 'A - Approved'], ['wir_b', 'B - Approved as noted'], ['wir_c', 'C - Re-submit'], ['wir_d', 'D - Rejected'], ['wir_o', 'Under Review (Open)'], ['wir_x', 'Cancel']] },
+  { t: '19.4 Status of NCR’s', src: 'سجل NCR من السيستم / تقرير المقاول', list: 'ncr', f: [['ncr_ti', 'Total issued'], ['ncr_tc', 'Total closed'], ['ncr_to', 'Total open']] },
+  { t: '19.5 Contractual Milestone Tracker', src: 'بيتحسب', list: 'ms' },
+  { t: '19.6 Construction Issues & Challenges', src: 'الشهر اللي فات + سطر التقدم', list: 'issues' },
+  { t: '19.7.1 Recorded Incidents (TRIR)', src: 'HSE Records في تقرير المقاول', f: [['_trir', 'TRIR this month']] },
+  { t: '19.7.2 Compliance with HSE Requirements', src: 'الشهر اللي فات', list: 'hse' },
+  { t: '19.7.3 HSE Risks & Issues', src: 'الشهر اللي فات', list: 'hser' },
+  { t: '20- Performance Evaluation', src: 'الشهر اللي فات', list: 'pe' },
+  { t: '21- Site Photos', src: 'صور تقرير المقاول', photos: true },
+  { t: 'Project settings', ar: 'إعدادات المشروع', src: 'بتتحفظ مع المشروع', f: [['map_link', 'لينك خريطة المشروع (Google My Maps)'], ['ex_cat', 'رقم فئة المشروع في قسم 10/11 (7 = Sewage Networks)'], ['works_filter', 'فلتر بنود الكميات (كلمات في اسم البند)'], ['sv_threshold', 'حد الانحراف لحالة On Schedule (%)'], ['risks_note', 'Note (optional)'], ['appendix_note', 'Note after photos (optional)', 'ta']], list: 'res_base' }
+];
+const SLOT_LABEL = { layout: 'General Layout (خريطة)', manpower: 'Manpower histogram', equipment: 'Equipment histogram', sig_nwc: 'توقيع NWC (الغلاف)', sig_hill: 'توقيع HILL (الغلاف)', progmap: 'خريطة الأعمال الجارية', procurement: 'سجل المشتريات' };
+const PERSIST = { layout: 'layout_url', progmap: 'progmap_url', sig_nwc: 'sig_nwc_url', sig_hill: 'sig_hill_url' };
+
+// ------------------------------------------------------------ boot / projects
+async function boot() {
+  renderProjects();
+  try {
+    const [d, a, dl, sm, us] = await Promise.all(['db', 'assets', 'downloads', 'sample', 'user'].map(n => window.claude?.use ? window.claude.use(n).catch(() => null) : null));
+    db = d; assets = a; downloads = dl; sample = sm;
+    // every person keeps their own projects (private, not visible to other viewers)
+    const uid = us ? await us.id().catch(() => null) : null;
+    if (uid) PROJ = 'data/users/' + uid; else db = null;
+  } catch (e) { /* offline */ }
+  if (!db) { $('#noDb').hidden = false; return; }
+  await loadProjects();
+}
+async function loadProjects(selectKey) {
+  const timer = setTimeout(() => { $('#buildMsg').textContent = 'ذاكرة المشاريع بتاخد وقت… جرّب تفتح الصفحة تاني.'; }, 10000);
+  projects = [];
+  for (const scope of ['team', 'me']) {
+    try {
+      const snap = await db.collection(where(scope)).get();
+      for (const d of snap.docs) projects.push({ id: d.id, scope, key: scope + ':' + d.id, data: d.data() });
+    } catch (e) { if (scope === 'me') $('#buildMsg').textContent = 'مش قادر أقرأ المشاريع: ' + (e.message || e.code); }
+  }
+  projects.sort((a, b) => String(a.data.name).localeCompare(String(b.data.name)));
+  clearTimeout(timer);
+  renderProjects(selectKey);
+}
+function renderProjects(selectKey) {
+  const s = $('#projSel'); s.textContent = '';
+  s.append(el('option', { value: '', text: projects.length ? 'اختار المشروع…' : 'لسه مفيش مشاريع محفوظة' }));
+  for (const [scope, label] of [['team', 'مشاريع الفريق (بتظهر لكل الفريق)'], ['me', 'مشاريعي الخاصة']]) {
+    const list = projects.filter(p => p.scope === scope); if (!list.length) continue;
+    const g = el('optgroup', { label });
+    for (const p of list) g.append(el('option', { value: p.key, text: (p.data.name || p.id) + ' — ' + p.id }));
+    s.append(g);
+  }
+  if (selectKey) { s.value = selectKey; pickProject(selectKey); }
+  else if (projects.length === 1) { s.value = projects[0].key; pickProject(projects[0].key); }
+  else pickProject('');
+}
+function pickProject(key) {
+  const p = projects.find(x => x.key === key);
+  P = p ? JSON.parse(JSON.stringify(p.data)) : null;
+  if (P) { P._id = p.id; P._scope = p.scope; }
+  R = null; CTR = null; IMG = {}; chosen = {}; edited = {};
+  $('#stepConf').hidden = true; $('#stepReview').hidden = true;
+  $('#startEmpty').hidden = !!P;
+  $('#shareBtn').hidden = !(P && P._scope === 'me' && !window.STANDALONE);
+  if (P) $('#dlMsg').textContent = (P._scope === 'team' ? 'مشروع فريق. ' : '') + 'آخر شهر اتعمل: ' + (P.lastMonth || '—') + '. ارفع ملفات الشهر الجديد.';
+  updateButtons();
+}
+$('#projSel').addEventListener('change', e => pickProject(e.target.value));
+$('#newProjBtn').addEventListener('click', () => { $('#newProjBox').hidden = false; $('#npPo').focus(); });
+$('#npCancel').addEventListener('click', () => { $('#newProjBox').hidden = true; });
+$('#npCreate').addEventListener('click', async () => {
+  const po = $('#npPo').value.trim(), name = $('#npName').value.trim();
+  if (!po) { $('#npPo').focus(); return; }
+  const id = po.replace(/[^A-Za-z0-9_\-.]/g, '_');
+  const scope = $('#npTeam') && $('#npTeam').checked && !window.STANDALONE ? 'team' : 'me';
+  const doc = { name: name || po, profile: { po, proj_name_en: name }, carry: {}, history: { progress: [], trir: [], dash: [], res: [] }, lastMonth: '' };
+  $('#newProjBox').hidden = true;
+  if (db) {
+    try { await db.doc(where(scope) + '/' + id).set(doc); } catch (e) { $('#buildMsg').textContent = 'ما اتحفظش: ' + (e.message || e.code) + (scope === 'team' ? ' — محتاج صلاحية "استخدام" على التطبيق عشان تحفظ في مشاريع الفريق.' : ''); }
+    await loadProjects(scope + ':' + id);
+  } else { projects.push({ id, scope, key: scope + ':' + id, data: doc }); renderProjects(scope + ':' + id); }
+});
+$('#shareBtn').addEventListener('click', async () => {
+  if (!P || P._scope !== 'me' || !db) return;
+  const m = $('#dlMsg'); m.className = 'msg'; m.textContent = 'بنقل المشروع لمشاريع الفريق…';
+  const doc = JSON.parse(JSON.stringify(P)); const id = P._id; delete doc._id; delete doc._scope;
+  try {
+    await db.doc(TEAM + '/' + id).set(doc);
+    await db.doc(PROJ + '/' + id).delete();
+    await loadProjects('team:' + id);
+    m.className = 'msg ok'; m.textContent = 'المشروع بقى في مشاريع الفريق، وهيظهر لكل اللي معاهم صلاحية على التطبيق.';
+  } catch (e) { m.className = 'msg err'; m.textContent = 'ما اتنقلش: ' + (e.message || e.code); }
+});
+
+// ------------------------------------------------------------ export / import a whole project (with its images)
+async function urlToData(u) {
+  if (!u || /^data:/.test(u)) return u;
+  try { const b = await (await fetch(u)).blob(); return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); }); } catch (e) { return ''; }
+}
+$('#expBtn').addEventListener('click', async () => {
+  const m = $('#dlMsg');
+  if (!P) { m.className = 'msg err'; m.textContent = 'اختار المشروع اللي عايز تصدّره الأول.'; return; }
+  m.className = 'msg'; m.textContent = 'بجهّز ملف المشروع…';
+  const doc = JSON.parse(JSON.stringify(P)); delete doc._id; delete doc._scope;
+  for (const k of Object.keys(doc.profile || {})) if (/_url$/.test(k) && doc.profile[k]) doc.profile[k] = await urlToData(doc.profile[k]);
+  for (const a of (doc.carry && doc.carry.att) || []) if (a.sig_url) a.sig_url = await urlToData(a.sig_url);
+  doc._format = 'hill-monthly-report-project/1';
+  const name = (doc.profile.po || P._id) + '_project.json';
+  try {
+    if (!downloads) throw new Error('التنزيل مش متاح هنا.');
+    await downloads.save({ filename: name, data: new Blob([JSON.stringify(doc)], { type: 'application/json' }) });
+    m.className = 'msg ok'; m.textContent = 'اتصدّر: ' + name + ' — تقدر تستورده في النسخة التانية أو تبعته لزميلك.';
+  } catch (e) { m.className = 'msg err'; m.textContent = e.code === 'declined' ? 'التنزيل اتلغى.' : (e.message || String(e)); }
+});
+$('#impBtn').addEventListener('click', () => $('#impIn').click());
+$('#impIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const m = $('#dlMsg');
+  try {
+    const doc = JSON.parse(await f.text());
+    if (!doc || !doc.profile || !doc.carry) throw new Error('الملف ده مش ملف مشروع من التطبيق.');
+    delete doc._format;
+    const id = String(doc.profile.po || f.name.replace(/\.json$/i, '')).replace(/[^A-Za-z0-9_\-.]/g, '_');
+    if (!db) throw new Error('الحفظ مش متاح هنا.');
+    const scope = window.STANDALONE ? 'me' : 'team';
+    await db.doc(where(scope) + '/' + id).set(doc);
+    await loadProjects(scope + ':' + id);
+    m.className = 'msg ok'; m.textContent = 'اتستورد المشروع: ' + (doc.name || id);
+  } catch (err) { m.className = 'msg err'; m.textContent = 'ما اتستوردش: ' + (err.message || err); }
+});
+
+// ------------------------------------------------------------ files
+async function pdfPages(file) {
+  if (PDFS[file.name]) return PDFS[file.name];
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const tc = await (await doc.getPage(i)).getTextContent();
+    let lastY = null, line = [], s = '';
+    for (const it of tc.items) { const y = Math.round(it.transform[5]); if (lastY !== null && Math.abs(y - lastY) > 2) { s += line.join(' ') + '\n'; line = []; } line.push(it.str); lastY = y; }
+    pages.push(s + line.join(' '));
+  }
+  return (PDFS[file.name] = { doc, pages });
+}
+async function pageImage(doc, n, scale = 1.4) {
+  const pg = await doc.getPage(n + 1); const vp = pg.getViewport({ scale });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+// one upload box per input
+const USLOTS = [
+  { k: 'contractor', t: 'تقرير المقاول الشهري', acc: '.docx,.pdf', ty: 'Word / PDF', one: true },
+  { k: 'prev', t: 'تقريرك القديم (الشهر اللي فات)', acc: '.docx', ty: 'Word', one: true, hint: 'لمشروع جديد أو لو عايز تاخد البيانات منه بدل المحفوظ' },
+  { k: 'invoices', t: 'سجل المستخلصات (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
+  { k: 'wir', t: 'سجل WIR (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
+  { k: 'submittals', t: 'سجل Submittals (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
+  { k: 'mir', t: 'سجل MIR (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
+  { k: 'ncr', t: 'سجل NCR (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true, hint: 'لو مش مرفوع، الأرقام بتتاخد من تقرير المقاول' },
+  { k: 'jawlah', t: 'جولات Jawlah', acc: '.pdf', ty: 'PDF — ملف أو أكتر' },
+  { k: 'dashboard', t: 'صورة داشبورد Cash Flow', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true },
+  { k: 'kmz', t: 'خريطة المشروع (KMZ)', acc: '.kmz,.kml', ty: 'KMZ / KML', one: true, hint: 'منه بتترسم خريطة General Layout وخريطة الأعمال الجارية وجدول Ongoing Activities' },
+  { k: 'layout', t: 'صورة General Layout (بديل)', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true, hint: 'مش محتاجها لو رفعت KMZ — بتستبدل الخريطة المرسومة' },
+  { k: 'progmap', t: 'صورة الأعمال الجارية (بديل)', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true, hint: 'مش محتاجها لو رفعت KMZ — بتستبدل الخريطة المرسومة' },
+  { k: 'procurement', t: 'صورة سجل المشتريات', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true },
+  { k: 'photo', t: 'صور موقع إضافية', acc: 'image/png,image/jpeg,image/webp', ty: 'صور — لحد 8 مع صور المقاول' }
+];
+async function sniff(f) {
+  if (!f.size) return 'empty';
+  const b = new Uint8Array(await f.slice(0, 8).arrayBuffer());
+  if (b[0] === 0x50 && b[1] === 0x4B) return 'zip';
+  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'pdf';
+  if (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0) return 'ole';
+  const t = new TextDecoder().decode(b).trim().toLowerCase();
+  if (t.startsWith('<') || t.startsWith('\ufeff<')) return 'xml';
+  if (t.startsWith('{\\rtf')) return 'rtf';
+  return 'other';
+}
+function sniffProblem(real, ext) {
+  if (real === 'empty') return 'الملف فاضي (0 بايت). لو متخزّن على OneDrive أو Google Drive، نزّله على الجهاز الأول وارفعه تاني.';
+  if (real === 'ole' && /^(docx|doc)$/.test(ext)) return 'الملف ده Word قديم (.doc). افتحه في Word واحفظه بصيغة .docx وارفعه تاني.';
+  if (real === 'ole' && /^(xlsx|xls)$/.test(ext)) return null; // old .xls is fine for the Excel reader
+  if (real === 'rtf') return 'الملف ده RTF مش Word. افتحه في Word واحفظه .docx.';
+  if (real === 'xml' && ext === 'docx') return 'الملف ده مش Word حقيقي (شكله صفحة ويب محفوظة). افتحه في Word واحفظه .docx.';
+  if (real === 'other' && /^(docx|kmz|xlsx)$/.test(ext)) return 'الملف ده تالف أو مش بالصيغة اللي اسمه بيقول عليها. افتحه واحفظه تاني وارفعه.';
+  return null;
+}
+async function detect(f) {
+  const ext = f.name.split('.').pop().toLowerCase();
+  const real = await sniff(f);
+  const bad = sniffProblem(real, ext);
+  if (bad) { const e = new Error(bad); e.userMsg = true; throw e; }
+  if (real === 'pdf') return Extract.pdfKind((await pdfPages(f)).pages);
+  if (ext === 'kml' || (ext === 'kmz' && real === 'xml')) return 'kmz';
+  if (ext === 'docx') return 'docx';
+  if (ext === 'kmz' || ext === 'kml') return 'kmz';
+  if (ext === 'pdf') return Extract.pdfKind((await pdfPages(f)).pages);
+  if (ext === 'xlsx' || ext === 'xls') return Extract.classifyExcel(Extract.sheetRows(XLSX, new Uint8Array(await f.arrayBuffer())));
+  if (/^image\//.test(f.type)) return 'image';
+  return 'unknown';
+}
+const KIND_NAME = { wir: 'سجل WIR', submittals: 'سجل Submittals', invoices: 'سجل المستخلصات', mir: 'سجل MIR', jawlah: 'جولات Jawlah', mom: 'محضر اجتماع', 'contractor-pdf': 'تقرير PDF', docx: 'ملف Word', kmz: 'ملف KMZ', image: 'صورة' };
+async function addToSlot(sl, list) {
+  for (const f of list) {
+    let warn = '';
+    try {
+      const d = await detect(f);
+      if (['invoices', 'wir', 'submittals', 'mir', 'ncr'].includes(sl.k) && d !== sl.k) warn = d === 'unknown' ? 'الملف ده مش شكله ' + sl.t : 'الملف ده شكله ' + (KIND_NAME[d] || d) + '، مش ' + sl.t;
+      if (sl.k === 'jawlah' && d !== 'jawlah') warn = 'مش لاقي فيه أرقام جولات (DV…)';
+      if (sl.k === 'kmz' && d !== 'kmz') warn = 'الملف ده مش خريطة KMZ/KML. من Google My Maps: ⋮ ← Export to KML/KMZ.';
+      if ((sl.k === 'contractor' || sl.k === 'prev') && !['docx', 'contractor-pdf', 'mom', 'jawlah'].includes(d)) warn = 'الملف ده مش تقرير Word/PDF.';
+      if (['dashboard', 'layout', 'progmap', 'procurement', 'photo'].includes(sl.k) && d !== 'image') warn = 'الخانة دي للصور بس.';
+    } catch (e) { warn = e.userMsg ? e.message : 'مش قادر أقرأ الملف: ' + (e.message || e); }
+    let kind = sl.k;
+    if (sl.k === 'contractor') kind = (await sniff(f).catch(() => '')) === 'pdf' || /\.pdf$/i.test(f.name) ? 'contractor-pdf' : 'contractor';
+    if (sl.k === 'prev' && !warn && (await sniff(f).catch(() => '')) === 'pdf') warn = 'التقرير القديم لازم يكون Word (.docx). الـ PDF مش بيتقري هنا.';
+    if (sl.one) files = files.filter(x => x.slot !== sl.k);
+    files = files.filter(x => !(x.slot === sl.k && x.file.name === f.name));
+    files.push({ file: f, kind, slot: sl.k, warn });
+  }
+  renderSlots();
+}
+function renderSlots() {
+  const box = $('#uslots'); box.textContent = '';
+  for (const sl of USLOTS) {
+    const mine = files.filter(x => x.slot === sl.k);
+    const fin = el('input', { type: 'file', accept: sl.acc, hidden: true, multiple: !sl.one });
+    fin.addEventListener('change', () => { const l = [...fin.files]; fin.value = ''; addToSlot(sl, l); });
+    const card = el('div', { class: 'us' + (mine.length ? ' has' : '') + (mine.some(x => x.warn) ? ' bad' : '') },
+      el('div', { class: 'hd' }, el('b', { text: sl.t + (sl.req ? ' *' : '') }), el('button', { class: 'ghost', text: mine.length && sl.one ? 'تغيير' : 'رفع', onclick: () => fin.click() })),
+      el('span', { class: 'ty', text: sl.ty }), sl.hint ? el('span', { class: 'hint', text: sl.hint }) : null,
+      el('div', { class: 'fl' }, ...mine.map(x => el('div', {}, el('div', { class: 'fi' }, el('span', { text: x.file.name, title: x.file.name }),
+        el('button', { class: 'ghost danger', text: '×', 'aria-label': 'شيل الملف', onclick: () => { files = files.filter(y => y !== x); renderSlots(); } })),
+        x.warn ? el('div', { class: 'warn', text: x.warn }) : null))), fin);
+    card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drag'); });
+    card.addEventListener('dragleave', () => card.classList.remove('drag'));
+    card.addEventListener('drop', e => { e.preventDefault(); card.classList.remove('drag'); addToSlot(sl, [...e.dataTransfer.files]); });
+    box.append(card);
+  }
+}
+renderSlots();
+
+// ------------------------------------------------------------ images
+async function imgFromBytes(bytes, ext) {
+  ext = (ext || 'png').toLowerCase(); if (ext === 'jpg') ext = 'jpeg';
+  if (!['png', 'jpeg'].includes(ext)) return null;
+  const blob = new Blob([bytes], { type: 'image/' + ext });
+  try { const b = await createImageBitmap(blob); return { bytes, ext, w: b.width, h: b.height, url: URL.createObjectURL(blob) }; } catch (e) { return null; }
+}
+async function imgFromFile(file) {
+  if (file.type === 'image/png' || file.type === 'image/jpeg') return imgFromBytes(new Uint8Array(await file.arrayBuffer()), file.type === 'image/png' ? 'png' : 'jpeg');
+  const b = await createImageBitmap(file); const c = document.createElement('canvas'); c.width = b.width; c.height = b.height;
+  c.getContext('2d').drawImage(b, 0, 0);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  return imgFromBytes(new Uint8Array(await blob.arrayBuffer()), 'png');
+}
+async function crop43(v) {
+  if (!v) return v;
+  const want = 4 / 3, r = v.w / v.h;
+  if (Math.abs(r - want) < 0.01) return v;
+  const b = await createImageBitmap(new Blob([v.bytes], { type: 'image/' + v.ext }));
+  let sw = b.width, sh = b.height, sx = 0, sy = 0;
+  if (r > want) { sw = Math.round(sh * want); sx = Math.round((b.width - sw) / 2); } else { sh = Math.round(sw / want); sy = Math.round((b.height - sh) / 2); }
+  const W = Math.min(1600, sw), H = Math.round(W / want);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  c.getContext('2d').drawImage(b, sx, sy, sw, sh, 0, 0, W, H);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { bytes, ext: 'jpeg', w: W, h: H, url: URL.createObjectURL(blob) };
+}
+async function flatten(v, bg) {
+  if (!v) return v;
+  const b = await createImageBitmap(new Blob([v.bytes], { type: 'image/' + v.ext }));
+  const scale = Math.min(1, 900 / b.width);
+  const c = document.createElement('canvas'); c.width = Math.round(b.width * scale); c.height = Math.round(b.height * scale);
+  const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: 'png', w: c.width, h: c.height };
+}
+async function imgFromUrl(url) {
+  try { const r = await fetch(url); const b = new Uint8Array(await r.arrayBuffer()); return imgFromBytes(b, /png/i.test(r.headers.get('content-type') || '') ? 'png' : 'jpeg'); } catch (e) { return null; }
+}
+async function persistImage(v) {
+  if (!assets) return '';
+  try { const up = await assets.upload(new Blob([v.bytes], { type: 'image/' + v.ext })); return up.url; } catch (e) { return ''; }
+}
+
+// ------------------------------------------------------------ Claude readers
+async function claudeJson(prompt, images) {
+  if (!sample) throw new Error('Claude مش متاح في العرض ده. افتح الصفحة على claude.ai.');
+  const lim = await sample.limits().catch(() => null);
+  const max = lim && lim.images ? lim.images.maxCount : 5;
+  return sample.json(prompt, { images: (images || []).slice(0, max), modelTier: 'complex' });
+}
+async function readDashboard(file) {
+  const prompt = `This is a screenshot of the National Water Company (NWC) "Project Cash Flow" dashboard (Arabic labels).
+Read the monthly table under the chart. Its header row is months (e.g. "Jun 26"). The rows are:
+"نسبة المدة المنقضية" = elapsed; "انجاز مخطط شهري" = pm; "انجاز مخطط تراكمي" = pc; "انجاز فعلي شهري" = am; "انجاز فعلي تراكمي" = ac;
+"انجاز فعلي شهري - متوقع" = fm; "انجاز فعلي تراكمي - متوقع" = fc. Ignore "فرق نسب الانجاز".
+Return ONLY JSON: [{"m":"2026-06","elapsed":33.9,"pm":0.54,"pc":26.31,"am":0.25,"ac":25.98,"fm":null,"fc":null}, ...] — one object per month column, numbers without %, null for empty cells.`;
+  const out = await claudeJson(prompt, [file]);
+  return Array.isArray(out) ? out.filter(r => r && /^\d{4}-\d{2}$/.test(r.m)) : [];
+}
+async function enrichTours(msgEl) {
+  const toursFiles = files.filter(f => f.kind === 'jawlah');
+  if (!toursFiles.length || !R.tours.length) return;
+  msgEl.className = 'msg'; msgEl.textContent = ''; msgEl.append(el('span', { class: 'spin' }), ' Claude بيقرأ ملاحظات الجولات…');
+  let done = 0;
+  try {
+    for (const tr of R.tours) {
+      if (!(+tr.count > 0) || !tr._file) continue;
+      const pdf = PDFS[tr._file];
+      const imgs = []; for (const n of tr.pages) imgs.push(await pageImage(pdf.doc, n));
+      const out = await claudeJson(`These pages are one Jawlah site-tour report (Arabic) for an NWC sewer project. List every checklist item marked "توجد ملاحظة" (observation found).
+Return ONLY JSON: [{"item":"short English name of the checklist item","note":"the observation text translated to concise English","days":"correction period in days or null","action":"action taken translated to English or null"}]`, imgs);
+      if (Array.isArray(out) && out.length) {
+        tr.obs = out.map(o => '• ' + o.item + ': ' + o.note + (o.days ? ' (' + o.days + ' day' + (+o.days === 1 ? '' : 's') + ')' : '')).join('\n');
+        done++;
+      }
+    }
+    msgEl.className = 'msg ok'; msgEl.textContent = 'اتقرت ملاحظات ' + done + ' جولة.';
+  } catch (e) { msgEl.className = 'msg err'; msgEl.textContent = e.message || 'Claude ما قدرش يقرأ الجولات.'; }
+  renderSections();
+}
+async function translateMom(msgEl) {
+  const moms = files.filter(f => f.kind === 'mom');
+  msgEl.className = 'msg'; msgEl.textContent = ''; msgEl.append(el('span', { class: 'spin' }), ' Claude بيقرأ محاضر الاجتماعات…');
+  try {
+    const rows = [];
+    for (const f of moms) {
+      const pdf = PDFS[f.file.name]; const imgs = [];
+      for (let n = 0; n < pdf.pages.length; n++) imgs.push(await pageImage(pdf.doc, n));
+      const out = await claudeJson(`These pages are minutes of a weekly site meeting (NWC project). Read the action items table.
+Return ONLY JSON: {"date":"DD/MM/YYYY","items":[{"item":"the directive translated to concise English","resp":"responsible","due":"DD/MM/YYYY"}]}`, imgs);
+      for (const it of (out && out.items) || []) rows.push({ meeting: out.date || '', item: it.item, resp: it.resp, due: it.due });
+    }
+    if (rows.length) R.mom = rows;
+    R.has_mom = R.mom.length > 0;
+    msgEl.className = 'msg ok'; msgEl.textContent = 'اتقرا ' + rows.length + ' توجيه.';
+  } catch (e) { msgEl.className = 'msg err'; msgEl.textContent = e.message || 'Claude ما قدرش يقرأ المحاضر.'; }
+  renderSections();
+}
+async function readPdfContractor(file) {
+  const { pages } = await pdfPages(file);
+  if (!sample) throw new Error('قراءة تقرير مقاول PDF محتاجة Claude، ومش متاح في العرض ده. اطلب من المقاول نسخة Word.');
+  let text = pages.map((p, i) => p + '\n--- page ' + (i + 1) + ' ---').join('\n');
+  const lim = await sample.limits().catch(() => ({ maxPromptBytes: 150000 }));
+  text = text.slice(0, Math.max(20000, (lim.maxPromptBytes || 150000) - 6000));
+  const prompt = `You extract data from a contractor's monthly progress report (NWC construction project, Saudi Arabia). Text came from a PDF; columns are separated by spaces.
+Return ONLY JSON (null when missing, numbers without commas, percentages as numbers like 28.25, dates DD/MM/YYYY):
+{"reportNo":"","reportDate":"","info":{"projectId":"","name":"","po":"","start":"","finishOriginal":"","finishRevised":""},
+"progress":{"cutoff":"","planned":0,"actual":0,"sv":0,"spi":0,"elapsedDays":0,"elapsedPct":0,"forecastFinish":"","status":"","eotDays":0},
+"works":[{"item":"","month":0,"cum":0,"rem":0,"total":0}],"contractValue":0,"advance":0,"processedInvoices":0,
+"invoices":[{"month":"Mon YYYY","value":0}],"variations":[{"desc":"","value":"","days":"","sub":"","status":"","cmt":""}],"meetings":[{"subject":"","date":""}],
+"letters":[{"subject":"","ref":"","from":"","to":"","date":""}],"shopDrawings":[{"desc":"","status":""}],"ncr":{"open":{"cum":0,"month":0},"closed":{"cum":0,"month":0}},
+"hse":{"fatality":{"month":0},"lti":{"month":0},"illness":{"month":0},"disability":{"month":0}},"manpower":{"planned":0,"actual":0},"equipment":{"planned":0,"actual":0},"manpowerTotal":0,"workHours":0,"workDays":0}
+
+REPORT TEXT:
+${text}`;
+  const j = await sample.json(prompt, { modelTier: 'default' });
+  const o = Object.assign({ info: {}, progress: {}, works: [], invoices: [], variations: [], meetings: [], letters: [], shopDrawings: [], ncr: { open: {}, closed: {} }, hse: {}, manpower: {}, equipment: {} }, j || {});
+  o.images = { manpower: null, equipment: null, schedule: [], photos: [] }; o.media = async () => null; o.fromPdf = true;
+  return o;
+}
+
+// ------------------------------------------------------------ build
+$('#buildBtn').addEventListener('click', build);
+async function build() {
+  if (!P) { $('#buildMsg').textContent = 'اختار المشروع الأول.'; return; }
+  const msg = $('#buildMsg'); msg.className = 'msg'; msg.textContent = ''; msg.append(el('span', { class: 'spin' }), ' بقرأ الملفات…');
+  const say = t => { msg.lastChild.textContent = ' ' + t; };
+  try {
+    CTR = null; IMG = {}; chosen = {}; edited = {};
+    const problems = [];
+    const tryFile = async (f, label, fn) => {
+      try { return await fn(); }
+      catch (e) { console.error(e); problems.push(label + ' (' + f.file.name + '): ' + (/central directory|zip/i.test(e.message || '') ? 'الملف مش بالصيغة الصح أو تالف — افتحه واحفظه .docx/.kmz تاني' : (e.message || e))); return null; }
+    };
+    const ok = f => !f.warn;
+    const ctrFile = files.find(f => f.kind === 'contractor' && ok(f)) || files.find(f => f.kind === 'contractor-pdf' && ok(f));
+    if (ctrFile) {
+      if (ctrFile.kind === 'contractor') CTR = await tryFile(ctrFile, 'تقرير المقاول', async () => Extract.parseContractor(JSZip, new Uint8Array(await ctrFile.file.arrayBuffer()), parseXml));
+      else { say('Claude بيقرأ تقرير المقاول (PDF)… ممكن ياخد دقيقة'); CTR = await tryFile(ctrFile, 'تقرير المقاول', () => readPdfContractor(ctrFile.file)); }
+    }
+    for (const f of files) if (f.warn) problems.push((USLOTS.find(u => u.k === f.slot) || {}).t + ' (' + f.file.name + '): ' + f.warn);
+    // report date: contractor report → typed date → last day of the previous month
+    const now = new Date(), lastPrev = new Date(now.getFullYear(), now.getMonth(), 0);
+    const typed = Extract.parseDate($('#mCutoff').value.trim());
+    const cutoff = (CTR && (Extract.parseDate(CTR.progress.cutoff) || Extract.parseDate(CTR.reportDate))) || typed || lastPrev;
+    const cutoffTxt = F.dmy(cutoff);
+    const dateNote = (CTR && (CTR.progress.cutoff || CTR.reportDate)) ? '' : typed ? '' : ' تاريخ التقرير اتحط تلقائي ' + cutoffTxt + ' (آخر الشهر اللي فات) — غيّره من خانة التاريخ لو عايز.';
+    const ex = {};
+    for (const f of files) {
+      if (!ok(f)) continue;
+      if (['wir', 'submittals', 'invoices', 'mir', 'ncr'].includes(f.kind)) await tryFile(f, KIND_NAME[f.kind] || f.kind, async () => {
+        const rows = Extract.sheetRows(XLSX, new Uint8Array(await f.file.arrayBuffer()));
+        if (f.kind === 'wir') ex.wir = Extract.wirSummary(rows, cutoff);
+        if (f.kind === 'submittals') ex.submittals = Extract.submittalsInMonth(rows, cutoff);
+        if (f.kind === 'invoices') ex.invoices = Extract.invoicesUpTo(rows, cutoff);
+        if (f.kind === 'mir') ex.mir = Extract.mirSummary(rows, cutoff);
+        if (f.kind === 'ncr') { ex.ncr = Extract.ncrSummary(rows, cutoff); if (!ex.ncr || !ex.ncr.total) throw new Error('ما لقيتش NCRs لحد تاريخ التقرير في الملف'); }
+      });
+      if (f.kind === 'kmz') await tryFile(f, 'خريطة المشروع', async () => {
+        const real = await sniff(f.file);
+        ex.kmz = await Extract.parseKmz(JSZip, new Uint8Array(await f.file.arrayBuffer()), real !== 'zip');
+      });
+      if (f.kind === 'jawlah') await tryFile(f, 'جولات Jawlah', async () => {
+        const { pages } = await pdfPages(f.file);
+        const t = Extract.parseJawlah(pages).map(x => Object.assign(x, { _file: f.file.name }));
+        ex.tours = (ex.tours || []).concat(t);
+      });
+    }
+    ex.tours && ex.tours.sort((a, b) => a.no < b.no ? -1 : 1);
+    // maps drawn from the KMZ (General Layout + Ongoing Works)
+    if (ex.kmz && ex.kmz.lines && ex.kmz.lines.length && window.MapDraw) {
+      say('برسم الخرايط من ملف الـ KMZ…');
+      try {
+        const lay = await MapDraw.layout(ex.kmz, 'maptiles/', 'Project Layout');
+        const ong = await MapDraw.ongoing(ex.kmz, 'maptiles/', Extract.DIST_EN);
+        ex._maps = { lay, ong };
+        if ((lay && lay.missing) || (ong && ong.missing)) problems.push('خريطة المشروع: فيه أجزاء من الخريطة برا المناطق المحفوظة، فظهرت من غير شوارع — ابعت الـ KMZ لـ Claude يضيفها');
+      } catch (e) { console.error(e); problems.push('رسم الخرايط: ' + (e.message || e)); }
+    }
+    const dashFile = files.find(f => f.kind === 'dashboard');
+    if (dashFile && sample) {
+      say('Claude بيقرأ صورة الداشبورد…');
+      try { ex.dash = await readDashboard(dashFile.file); } catch (e) { msg.dataset.warn = 'ما قدرتش أقرأ الداشبورد: ' + (e.message || e.code); }
+    }
+    const man = { inv_app: numIn($('#mInvApp').value), cutoff: cutoffTxt };
+    let prof = P.profile || {}, carry = P.carry || {};
+    const prevF = files.find(f => f.slot === 'prev' && ok(f));
+    const pr = prevF ? await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevReport(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml)) : null;
+    if (pr) {
+      prof = Object.assign({}, prof); for (const [k, v] of Object.entries(pr.profile)) if (v !== '' && v != null) prof[k] = v;
+      carry = Object.assign({}, carry);
+      for (const [k, v] of Object.entries(pr.carry)) {
+        if (!Array.isArray(v) || !v.length) continue;
+        if (k === 'att') v.forEach((a, i) => { const old = (carry.att || []).find(o => o.name && o.name === a.name); if (old) a.sig_url = old.sig_url; });
+        carry[k] = v;
+      }
+      ex._prev = Object.keys(pr.carry).length;
+    }
+    R = Compose.compose(prof, carry, P.history, CTR, ex, man);
+    R._ex = ex;
+    R.hist6 = Compose.chartData(R).progress.map(p => ({ m: p.m, label: p.label, planned: p.planned, actual: p.actual }));
+    // images
+    if (CTR && CTR.media) {
+      const put = async (slot, rid) => { if (!rid) return; const m = await CTR.media(rid); if (!m) return; const im = await imgFromBytes(m.bytes, m.ext); if (im) IMG[slot] = im; };
+      await put('manpower', CTR.images.manpower); await put('equipment', CTR.images.equipment);
+      let k = 0;
+      for (const rid of CTR.images.photos) { if (k >= 8) break; const m = await CTR.media(rid); const im = m && await imgFromBytes(m.bytes, m.ext); if (im && im.w >= 300) IMG['photo' + (++k)] = await crop43(im); }
+    }
+    for (const [slot, key] of Object.entries(PERSIST)) if (P.profile && P.profile[key]) { const im = await imgFromUrl(P.profile[key]); if (im) IMG[slot] = im; }
+    for (let i = 0; i < (R.att || []).length; i++) if (R.att[i].sig_url) { const im = await imgFromUrl(R.att[i].sig_url); if (im) IMG['sig' + (i + 1)] = im; }
+    if (ex._maps) {
+      if (ex._maps.lay) { IMG.layout = ex._maps.lay; const u = await persistImage(ex._maps.lay); if (u) R.layout_url = u; }
+      if (ex._maps.ong) { IMG.progmap = ex._maps.ong; const u = await persistImage(ex._maps.ong); if (u) R.progmap_url = u; }
+    }
+    let pk = Object.keys(IMG).filter(k => /^photo/.test(k)).length;
+    for (const f of files) {
+      if (!/^image\//.test(f.file.type) || f.kind === 'dashboard') continue;
+      const im = await imgFromFile(f.file); if (!im) continue;
+      if (f.kind === 'photo') { if (pk < 8) IMG['photo' + (++pk)] = await crop43(im); }
+      else {
+        IMG[f.kind] = im;
+        if (PERSIST[f.kind]) { const u = await persistImage(im); if (u) R[PERSIST[f.kind]] = u; }
+      }
+    }
+    msg.className = 'msg ok';
+    const bits = [];
+    if (CTR) bits.push('تقرير المقاول رقم ' + (R.report_no || '—') + ' (' + F.dMonY(cutoff) + ')');
+    const nx = ['wir', 'submittals', 'invoices', 'mir', 'ncr'].filter(k => ex[k]).length; if (nx) bits.push(nx + ' ملفات Excel');
+    if (ex.tours) bits.push(ex.tours.length + ' جولة Jawlah');
+    if (ex._prev) bits.push('تقريرك القديم (' + ex._prev + ' جدول)');
+    if (ex.kmz) bits.push('خريطة المشروع (' + ex.kmz.ongoing.length + ' مواقع شغالة)');
+    if (ex.dash && ex.dash.length) bits.push('جدول الداشبورد (' + ex.dash.length + ' شهر)');
+    msg.textContent = (bits.length ? 'تمام. قريت: ' + bits.join('، ') + '.' : 'تمام. مفيش ملفات جديدة — التقرير متجهز من بيانات المشروع المحفوظة.') + (msg.dataset.warn ? ' ' + msg.dataset.warn : '') + dateNote;
+    if (problems.length) { msg.className = 'msg err'; msg.textContent += ' ⚠ ملفات ما اتقرتش: ' + problems.join(' — '); }
+    delete msg.dataset.warn;
+    if (CTR && CTR.fromPdf) msg.textContent += ' التقرير كان PDF: ارفع صور العمالة والمعدات وصور الموقع بإيدك.';
+    renderAll();
+    $('#stepConf').hidden ? $('#stepReview').scrollIntoView({ behavior: 'smooth' }) : $('#stepConf').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    console.error(e);
+    msg.className = 'msg err'; msg.textContent = e.message || String(e);
+  }
+}
+
+// ------------------------------------------------------------ review UI
+function renderAll() { renderConflicts(); renderKpis(); renderSections(); updateButtons(); }
+const showVal = v => Array.isArray(v) ? v.length + ' items' : typeof v === 'number' ? F.money(v, Number.isInteger(v) ? 0 : 2) : String(v);
+function renderConflicts() {
+  const box = $('#confList'); box.textContent = '';
+  const cs = R.conflicts;
+  $('#stepConf').hidden = !cs.length;
+  cs.forEach(c => {
+    const card = el('div', { class: 'conf' + (chosen[c.id] != null ? ' done' : '') }, el('h3', { text: c.label }));
+    c.options.forEach((o, i) => {
+      const id = 'c_' + c.id + '_' + i;
+      const inp = el('input', { type: 'radio', name: 'c_' + c.id, id, onchange: () => { chosen[c.id] = i; c.apply(o.value, R); refreshAfterChoice(); } });
+      if (chosen[c.id] === i) inp.checked = true;
+      card.append(el('label', { class: 'opt', for: id }, inp, el('span', {}, el('span', { class: 'v', text: showVal(o.value) }), el('br'), el('span', { class: 's', text: o.src }))));
+    });
+    box.append(card);
+  });
+  const left = cs.filter(c => chosen[c.id] == null).length;
+  const pill = $('#confPill'); pill.className = 'pill ' + (left ? 'warn' : 'ok'); pill.textContent = left ? 'باقي ' + left : 'خلصت';
+}
+function refreshAfterChoice() {
+  const keep = {}; for (const k of Object.keys(edited)) keep[k] = R[k];
+  Compose.finalize(R);
+  Object.assign(R, keep);
+  const h = R.hist6.find(x => x.m === R._month); if (h) { h.planned = R._planned; h.actual = R._actual; }
+  renderAll();
+}
+$('#reNarr').addEventListener('click', () => { edited = {}; Compose.narratives(R); renderSections(); });
+
+function renderKpis() {
+  const k = $('#kpis'); k.textContent = '';
+  const add = (l, v) => k.append(el('div', { class: 'kpi' }, el('div', { class: 'l', text: l }), el('div', { class: 'v', text: v })));
+  add('Planned / Actual', F.pct(R._planned) + ' / ' + F.pct(R._actual));
+  add('SV · SPI', F.pct(R._sv) + ' · ' + (R._spi ?? '—'));
+  add('Time passed', R.time_passed || '—');
+  add('Production this month', F.qty(R._prod) + ' m');
+  add('Installed', (R._inst / 1000).toFixed(3) + ' / ' + (R._totLen / 1000).toFixed(3) + ' km');
+  add('Site tours / observations', (R.tours || []).length + ' / ' + (R.tours || []).reduce((a, t) => a + (+t.count || 0), 0));
+}
+
+function fieldInput(key, kind) {
+  const isAr = kind === 'ar';
+  const inp = kind === 'ta' ? el('textarea', { id: 'f_' + key, class: isAr ? '' : 'ltr', dir: isAr ? 'rtl' : 'ltr' }) : el('input', { id: 'f_' + key, class: isAr ? '' : 'ltr', dir: isAr ? 'rtl' : 'ltr' });
+  inp.value = R[key] == null ? '' : R[key];
+  inp.addEventListener('input', () => {
+    R[key] = inp.value;
+    if (key === 'analysis' || key === 'progress_text') edited[key] = true;
+    if (key === '_trir') R._trir = numIn(inp.value) || 0;
+  });
+  return inp;
+}
+
+function sigCell(name, i, row) {
+  const slot = 'sig' + (i + 1), im = IMG[slot];
+  const fin = el('input', { type: 'file', accept: 'image/png,image/jpeg', hidden: true });
+  fin.addEventListener('change', async () => {
+    const f = fin.files[0]; if (!f) return;
+    const v = await imgFromFile(f); if (!v) return;
+    IMG[slot] = v; row.sig_url = await persistImage(v) || row.sig_url;
+    renderSections();
+  });
+  return el('div', { style: 'display:flex;gap:4px;align-items:center;min-width:150px' },
+    im ? el('img', { src: im.url, alt: 'signature', style: 'height:30px;max-width:90px;object-fit:contain;background:#fff;border-radius:4px' }) : el('span', { class: 'hint', text: 'مفيش' }),
+    el('button', { class: 'ghost', text: im ? 'تغيير' : 'رفع', onclick: () => fin.click() }),
+    im ? el('button', { class: 'ghost danger', text: '×', 'aria-label': 'شيل التوقيع', onclick: () => { delete IMG[slot]; row.sig_url = ''; renderSections(); } }) : null, fin);
+}
+
+function listEditor(name) {
+  const cols = LISTS[name];
+  if (!Array.isArray(R[name])) R[name] = [];
+  const wrap = el('div', { style: 'display:flex;flex-direction:column;gap:6px;min-width:0' });
+  const draw = () => {
+    wrap.textContent = '';
+    const tbl = el('table', { class: 'ed' });
+    const hr = el('tr', {}, el('th', { text: '#' }));
+    cols.forEach(c => hr.append(el('th', { text: c[1] })));
+    if (!FIXED_ROWS.has(name)) hr.append(el('th', { text: '' }));
+    tbl.append(el('thead', {}, hr));
+    const tb = el('tbody');
+    R[name].forEach((row, i) => {
+      const tr = el('tr', {}, el('td', { class: 'n', text: String(i + 1) }));
+      cols.forEach(([k, , type, opts]) => {
+        let inp;
+        if (type === 'sel') { inp = el('select', { 'aria-label': k }); opts.forEach(([v, l]) => inp.append(el('option', { value: v, text: l }))); inp.value = row[k] || ''; inp.addEventListener('change', () => { row[k] = inp.value; }); }
+        else if (type === 'ro') inp = el('span', { text: row[k] || '', style: 'display:block;padding:6px;min-width:170px' });
+        else if (type === 'sig') inp = sigCell(name, i, row);
+        else {
+          inp = type === 'ta' ? el('textarea', { 'aria-label': k, rows: 2 }) : el('input', { 'aria-label': k });
+          inp.value = row[k] == null ? '' : row[k];
+          inp.addEventListener('input', () => { const numeric = (name === 'hist6' && k !== 'label') || (name === 'dash' && k !== 'm') || name === 'res_base'; row[k] = numeric ? numIn(inp.value) : inp.value; });
+        }
+        tr.append(el('td', {}, inp));
+      });
+      if (!FIXED_ROWS.has(name)) tr.append(el('td', {}, el('button', { class: 'ghost danger', 'aria-label': 'امسح السطر', text: '×', onclick: () => { R[name].splice(i, 1); draw(); } })));
+      tb.append(tr);
+    });
+    tbl.append(tb);
+    wrap.append(el('div', { class: 'tw' }, tbl));
+    if (!FIXED_ROWS.has(name)) wrap.append(el('div', {}, el('button', { class: 'ghost', text: '+ سطر جديد', onclick: () => { R[name].push({}); draw(); } })));
+  };
+  draw();
+  return wrap;
+}
+
+function slotCard(slot, label) {
+  const im = IMG[slot];
+  const fin = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+  fin.addEventListener('change', async () => {
+    const f = fin.files[0]; if (!f) return;
+    let v = await imgFromFile(f); if (!v) return;
+    if (/^photo/.test(slot)) v = await crop43(v);
+    IMG[slot] = v;
+    if (PERSIST[slot]) { const u = await persistImage(v); if (u) R[PERSIST[slot]] = u; }
+    renderSections();
+  });
+  return el('div', { class: 'slot' },
+    el('div', { class: 'ph' }, im ? el('img', { src: im.url, alt: label, style: 'object-fit:contain;background:#fff' }) : el('span', { text: 'مفيش صورة' })),
+    el('div', { class: 'bar' }, el('span', { text: label }),
+      el('span', {}, el('button', { class: 'ghost', text: im ? 'تغيير' : 'رفع', onclick: () => fin.click() }),
+        im ? el('button', { class: 'ghost danger', text: '×', 'aria-label': 'شيل الصورة', onclick: () => { delete IMG[slot]; if (PERSIST[slot]) R[PERSIST[slot]] = ''; renderSections(); } }) : null), fin));
+}
+
+function renderSections() {
+  const open = new Set([...document.querySelectorAll('details.sec[open]')].map(d => d.dataset.t));
+  const box = $('#secs'); box.textContent = '';
+  for (const s of SECTIONS) {
+    const d = el('details', { class: 'sec', 'data-t': s.t });
+    if (open.has(s.t)) d.open = true;
+    d.addEventListener('toggle', () => { if (d.open && !d.dataset.built) { build_(); } });
+    d.append(el('summary', {}, el('b', { text: s.t }), s.ar ? el('span', { text: s.ar }) : null, el('span', { class: 'src', text: s.src })));
+    const b = el('div', { class: 'secbody' });
+    const build_ = () => {
+      d.dataset.built = '1';
+      if (s.hint) b.append(el('p', { class: 'hint', text: s.hint }));
+      if (s.map) {
+        const link = R.map_link || '';
+        b.append(el('div', { class: 'row' }, link ? el('a', { href: link, target: '_blank', rel: 'noopener', class: 'btn', text: 'افتح خريطة المشروع' }) : el('span', { class: 'hint', text: 'حط لينك الخريطة في إعدادات المشروع.' }),
+          el('span', { class: 'hint', text: 'خد سكرين شوت للقطاعات الجاري العمل عليها وارفعه هنا. الصورة بتتحفظ مع المشروع.' })));
+      }
+      if (s.imgs) { const g = el('div', { class: 'imgs' }); s.imgs.forEach(sl => g.append(slotCard(sl, SLOT_LABEL[sl]))); b.append(g); }
+      if (s.f) {
+        const g = el('div', { class: 'grid2' });
+        s.f.forEach(([k, l, kind]) => g.append(el('label', { class: 'f' + (kind === 'ta' ? ' wide' : '') }, l, fieldInput(k, kind))));
+        b.append(g);
+      }
+      if (s.list) b.append(listEditor(s.list));
+      if (s.dashAI) {
+        const m = el('span', { class: 'msg' });
+        b.append(el('div', { class: 'row' }, el('button', { text: 'أعد حساب الكاش فلو من الجدول', onclick: () => { recompute(); m.className = 'msg ok'; m.textContent = 'اتحسب.'; } }), m));
+      }
+      for (const ln of (s.extraLists || [])) {
+        b.append(el('h3', { text: ln === 'tours' ? 'HILL Site Visits (Jawlah)' : 'Weekly Meeting Directives', style: 'margin:6px 0 0;font-size:14px' }));
+        b.append(listEditor(ln));
+      }
+      if (s.toursAI) {
+        const m = el('span', { class: 'msg' });
+        const hasT = files.some(f => f.kind === 'jawlah'), hasM = files.some(f => f.kind === 'mom');
+        b.append(el('div', { class: 'row' },
+          el('button', { text: 'اقرأ نص ملاحظات الجولات (Claude)', disabled: !(hasT && sample), onclick: () => enrichTours(m) }),
+          m,
+          !sample ? el('span', { class: 'hint', text: 'محتاج Claude في العرض ده.' }) : null));
+      }
+      if (s.zonesAI) {
+        const has = CTR && CTR.images && CTR.images.schedule && CTR.images.schedule.length;
+        const zm = el('span', { class: 'msg' });
+        b.append(el('div', { class: 'row' }, el('button', { text: 'حدّث نسب الزونات من صور البرنامج الزمني (Claude)', disabled: !(has && sample), onclick: () => zonesFromSchedule(zm) }), zm));
+      }
+      if (s.photos) {
+        const g = el('div', { class: 'imgs' });
+        for (let i = 1; i <= 8; i++) g.append(slotCard('photo' + i, 'Photo ' + i));
+        b.append(el('p', { class: 'hint', text: 'لحد 8 صور. صور المقاول اتحطت لوحدها.' }), g);
+      }
+    };
+    if (d.open) build_();
+    d.append(b);
+    box.append(d);
+  }
+  $('#stepReview').hidden = false;
+}
+function recompute() {
+  const keep = {}; for (const k of Object.keys(edited)) keep[k] = R[k];
+  const hist = { progress: (R.hist6 || []).filter(h => h.m), trir: (P.history && P.history.trir) || [], dash: R.dash, res: (P.history && P.history.res) || [] };
+  const carry = {}; for (const k of ['sched', 'deliv10', 'att', 'zones', 'issues', 'hser', 'dep', 'pmm', 'hse', 'pe', 'risks', 'act', 'res_base']) carry[k] = R[k];
+  const prof = Object.assign({}, P.profile); for (const k of Compose.PROFILE_KEYS) if (R[k] !== undefined) prof[k] = R[k];
+  const ex = Object.assign({}, R._ex, { dash: R.dash, tours: R.tours, mom: R.mom });
+  const prevChosen = chosen;
+  const R2 = Compose.compose(prof, carry, hist, CTR, ex, { inv_app: numIn($('#mInvApp').value), cutoff: F.dmy(R._cutoff) });
+  R2._ex = R._ex; R2.hist6 = Compose.chartData(R2).progress.map(p => ({ m: p.m, label: p.label, planned: p.planned, actual: p.actual }));
+  for (const c of R2.conflicts) { const i = prevChosen[c.id]; if (i != null && c.options[i]) c.apply(c.options[i].value, R2); }
+  R = R2; Compose.finalize(R); Object.assign(R, keep);
+  renderAll();
+}
+
+async function zonesFromSchedule(zm) {
+  zm.className = 'msg'; zm.textContent = ''; zm.append(el('span', { class: 'spin' }), ' Claude بيقرأ الصور…');
+  try {
+    const blobs = [], seen = new Set();
+    for (const rid of CTR.images.schedule) { if (seen.has(rid)) continue; seen.add(rid); const m = await CTR.media(rid); if (m) blobs.push(new Blob([m.bytes], { type: /png/i.test(m.ext) ? 'image/png' : 'image/jpeg' })); }
+    const out = await claudeJson('These are screenshots of a Primavera schedule from a sewer-network contractor report. Find every work zone summary row (e.g. "Zone 7 - Length ...") and return ONLY JSON: [{"zone":"Zone 7","pct":"99.53%","finish":"06-Jun-2026"}]. pct = the zone\'s % complete (null if not visible), finish = its planned finish date as DD-Mon-YYYY.', blobs);
+    if (!Array.isArray(out) || !out.length) throw new Error('ما لقيتش زونات في الصور.');
+    const tmpl = R.zones[0] || { reasons: '', impact: '', recovery: '' };
+    for (const z of out) {
+      const num = (String(z.zone).match(/\d+/) || [])[0]; if (!num) continue;
+      const text = 'Zone ' + num + ' — ' + (z.pct || 'Not stated') + (z.finish ? ' (target ' + z.finish + ')' : '');
+      const row = R.zones.find(r => (String(r.zone).match(/Zone\s*(\d+)/i) || [])[1] === num);
+      if (row) row.zone = text; else R.zones.push({ zone: text, reasons: tmpl.reasons, impact: tmpl.impact, recovery: tmpl.recovery });
+    }
+    R.zones.sort((a, b) => (+(String(a.zone).match(/\d+/) || [0])[0]) - (+(String(b.zone).match(/\d+/) || [0])[0]));
+    renderSections();
+  } catch (e) { zm.className = 'msg err'; zm.textContent = e.message || 'Claude ما قدرش يقرأ الصور.'; }
+}
+
+// ------------------------------------------------------------ physical progress pie
+async function pieImage() {
+  const W = 1300, H = 560, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  const inst = R._inst / 1000, tot = R._totLen / 1000, rem = Math.max(0, tot - inst), p = tot ? inst / tot : 0;
+  g.fillStyle = '#0b5394'; g.font = 'bold 34px Arial'; g.fillText('PHYSICAL PROGRESS | ' + (R.month_up || ''), 40, 60);
+  const cx = 250, cy = 320, r = 190;
+  g.beginPath(); g.moveTo(cx, cy); g.fillStyle = '#d6e4f0'; g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(cx, cy); g.fillStyle = '#0b5394'; g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.closePath(); g.fill();
+  g.font = '30px Arial';
+  g.fillStyle = '#0b5394'; g.fillRect(540, 190, 30, 30); g.fillStyle = '#333'; g.fillText('Installed  ' + inst.toFixed(3) + ' km  |  ' + (p * 100).toFixed(1) + '%', 590, 216);
+  g.fillStyle = '#d6e4f0'; g.fillRect(540, 250, 30, 30); g.fillStyle = '#333'; g.fillText('Remaining  ' + rem.toFixed(3) + ' km  |  ' + ((1 - p) * 100).toFixed(1) + '%', 590, 276);
+  g.fillStyle = '#c00000'; g.font = 'bold 30px Arial'; g.fillText('SV  ' + F.pct(R._sv), 540, 360);
+  g.fillStyle = '#0b5394'; g.fillText('Duration variance  ' + (R._dv == null ? '—' : R._dv.toFixed(2)) + ' pp', 540, 420);
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: 'png', w: W, h: H };
+}
+
+// ------------------------------------------------------------ generate + save
+function updateButtons() {
+  const left = R ? R.conflicts.filter(c => chosen[c.id] == null).length : 0;
+  $('#dlBtn').disabled = !R || left > 0;
+  $('#saveBtn').disabled = !P || !db;
+  if (R) $('#dlMsg').textContent = left ? 'باقي ' + left + ' قرارات في الخطوة 2 قبل التنزيل.' : 'التقرير جاهز للتنزيل.';
+}
+let baseCache = null;
+async function baseDocx() {
+  if (baseCache) return baseCache;
+  const r = await fetch('base.b64.txt'); if (!r.ok) throw new Error('مش لاقي ملف التمبلت.');
+  const bin = atob((await r.text()).trim()); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return (baseCache = u);
+}
+function chartsFor() {
+  const cur = R.hist6.find(h => h.m === R._month);
+  const R2 = Object.assign({}, R, { _history: { progress: R.hist6.filter(h => h.m !== R._month), trir: (P.history && P.history.trir) || [] } },
+    cur ? { _planned: +cur.planned, _actual: +cur.actual } : {});
+  return Compose.chartData(R2);
+}
+$('#dlBtn').addEventListener('click', async () => {
+  const m = $('#dlMsg'); m.className = 'msg'; m.textContent = ''; m.append(el('span', { class: 'spin' }), ' بجهّز ملف Word…');
+  try {
+    const T = Compose.tokens(R);
+    const imgs = Object.assign({}, IMG);
+    imgs.pie = await pieImage();
+    for (const k of Object.keys(imgs)) {
+      if (/^sig\d$/.test(k)) imgs[k] = await flatten(imgs[k], '#D4E8FF');
+      else if (/^sig_/.test(k)) imgs[k] = await flatten(imgs[k], '#FFFFFF');
+    }
+    T.has_layout = !!imgs.layout;
+    const ph = []; for (let i = 1; i <= 8; i++) if (imgs['photo' + i]) ph.push(imgs['photo' + i]);
+    for (let i = 1; i <= 8; i++) { if (ph[i - 1]) imgs['photo' + i] = ph[i - 1]; else delete imgs['photo' + i]; }
+    for (let r = 1; r <= 4; r++) T['photorow' + r] = !!imgs['photo' + (2 * r - 1)];
+    const cd = chartsFor();
+    const buf = await ReportEngine.render(JSZip, await baseDocx(), T, imgs, cd.charts);
+    const fname = (R.po || 'Project') + '_HILL_Monthly_Report_' + (R._month || '') + '.docx';
+    if (!downloads) throw new Error('التنزيل مش متاح في العرض ده. افتح الصفحة على claude.ai.');
+    await downloads.save({ filename: fname, data: buf });
+    m.className = 'msg ok'; m.textContent = 'اتنزّل: ' + fname + '. افتحه في Word ووافق على "تحديث الحقول" عشان الفهرس يتظبط.';
+    await saveProject(cd);
+  } catch (e) {
+    console.error(e);
+    m.className = 'msg err';
+    m.textContent = e && e.code === 'declined' ? 'التنزيل اتلغى.' : (e.message || String(e));
+  }
+});
+$('#saveBtn').addEventListener('click', async () => { if (!R) { $('#dlMsg').textContent = 'جهّز التقرير الأول.'; return; } await saveProject(chartsFor()); });
+async function saveProject(cd) {
+  if (!db || !P) return;
+  const prof = Object.assign({}, P.profile);
+  for (const k of Compose.PROFILE_KEYS) if (R[k] !== undefined) prof[k] = R[k];
+  const carry = {};
+  for (const k of ['sched', 'deliv10', 'att', 'zones', 'issues', 'hser', 'dep', 'pmm', 'hse', 'pe', 'risks', 'act', 'res_base']) carry[k] = R[k];
+  const byM = (old, add) => { const mp = new Map((old || []).map(x => [x.m, x])); for (const x of add || []) if (x && x.m) mp.set(x.m, x); return [...mp.values()].sort((a, b) => a.m < b.m ? -1 : 1).slice(-60); };
+  const hist = {
+    progress: byM(P.history && P.history.progress, R.hist6.map(h => ({ m: h.m, label: h.label, planned: +h.planned, actual: +h.actual }))),
+    trir: byM(P.history && P.history.trir, cd.trir), dash: byM(P.history && P.history.dash, R.dash), res: byM(P.history && P.history.res, R._res)
+  };
+  const doc = { name: prof.proj_name_en || P.name || P._id, profile: prof, carry, history: hist, lastMonth: R._month || P.lastMonth || '', updatedAt: new Date().toISOString() };
+  try {
+    await db.doc(where(P._scope) + '/' + P._id).set(JSON.parse(JSON.stringify(doc)));
+    Object.assign(P, doc);
+    const p = projects.find(x => x.id === P._id && x.scope === P._scope); if (p) p.data = JSON.parse(JSON.stringify(doc));
+    const m = $('#dlMsg');
+    if (/اتنزّل/.test(m.textContent)) m.textContent += ' وبيانات المشروع اتحفظت.';
+    else { m.className = 'msg ok'; m.textContent = 'بيانات المشروع اتحفظت للشهر الجاي.'; }
+  } catch (e) { const m = $('#dlMsg'); m.className = 'msg err'; m.textContent = 'الحفظ فشل: ' + (e.message || e.code); }
+}
+
+boot();
+})();
+
+</script>
+</body>
+</html>

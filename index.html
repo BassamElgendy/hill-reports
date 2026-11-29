@@ -1478,7 +1478,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     const list = [...groups.entries()].map(([d, ls]) => ({ d, ls, len: ls.reduce((a, l) => a + l.len, 0) })).sort((a, b) => b.len - a.len).slice(0, 6);
     if (!list.length) return null;
     const PW = 980, PH = 620, cols = list.length === 1 ? 1 : 2, rowsN = Math.ceil(list.length / cols);
-    const W = cols * PW + (cols + 1) * 10, H = rowsN * PH + (rowsN + 1) * 10 + 70;
+    const W = cols * PW + (cols + 1) * 10, H = rowsN * PH + (rowsN + 1) * 10 + (cols === 1 ? 105 : 70);
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
     let miss = 0;
@@ -1496,11 +1496,11 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       pg.fillStyle = 'rgba(0,61,132,0.93)'; pg.fillRect(10, 10, tw + 24, 40); pg.fillStyle = '#fff'; pg.fillText(name, 22, 17);
       g.drawImage(pc, 10 + (i % cols) * (PW + 10), 10 + Math.floor(i / cols) * (PH + 10));
     }
-    const y = H - 50; g.font = '24px Arial'; g.textBaseline = 'middle';
+    const y = H - (cols === 1 ? 85 : 50); g.font = '24px Arial'; g.textBaseline = 'middle';
     [['ongoing', 'Ongoing works', 20], ['executed', 'Executed', 300], ['not_started', 'Not started', 520]].forEach(([k, lab, x]) => {
       g.strokeStyle = COL[k]; g.lineWidth = 10; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 60, y); g.stroke(); g.fillStyle = '#1e1e1e'; g.fillText(lab, x + 72, y);
     });
-    g.fillStyle = '#5a5a5a'; const t = '© OpenStreetMap contributors'; g.fillText(t, W - g.measureText(t).width - 20, y);
+    g.fillStyle = '#5a5a5a'; const t = '© OpenStreetMap contributors'; g.fillText(t, W - g.measureText(t).width - 20, cols === 1 ? H - 30 : y);
     const out = await toPng(c); out.missing = miss; out.groups = list.length; return out;
   }
   const api = { layout, ongoing };

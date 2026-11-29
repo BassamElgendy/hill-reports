@@ -1388,6 +1388,12 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     const r = await fetch(base + 'index.json'); if (!r.ok) throw new Error('map tiles index missing');
     return (INDEX = await r.json());
   }
+  const LIVE = {};
+  function loadLive(z, x, y) {
+    const k = z + '/' + x + '/' + y;
+    if (!LIVE[k]) LIVE[k] = new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = 'https://tile.openstreetmap.org/' + k + '.png'; });
+    return LIVE[k];
+  }
   function loadAtlas(base, name) {
     if (!ATLAS[name]) ATLAS[name] = new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('tile atlas ' + name)); im.src = base + name; });
     return ATLAS[name];
@@ -1403,7 +1409,13 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     let missing = 0;
     for (let tx = t0x; tx <= t1x; tx++) for (let ty = t0y; ty <= t1y; ty++) {
       const e = idx[z + '/' + tx + '/' + ty];
-      if (!e) { missing++; continue; }
+      if (!e) {
+        // outside the bundled area: the standalone site can fetch the tile live; inside claude.ai it cannot
+        const live = window.STANDALONE ? await loadLive(z, tx, ty) : null;
+        if (live) g.drawImage(live, 0, 0, 256, 256, Math.round((tx * 256 - left) * scale), Math.round((ty * 256 - top) * scale), Math.ceil(256 * scale) + 1, Math.ceil(256 * scale) + 1);
+        else missing++;
+        continue;
+      }
       const im = await loadAtlas(base, e[0]);
       g.drawImage(im, e[1] * 256, e[2] * 256, 256, 256, Math.round((tx * 256 - left) * scale), Math.round((ty * 256 - top) * scale), Math.ceil(256 * scale) + 1, Math.ceil(256 * scale) + 1);
     }
@@ -1991,7 +2003,7 @@ async function build() {
         const lay = await MapDraw.layout(ex.kmz, 'maptiles/', 'Project Layout');
         const ong = await MapDraw.ongoing(ex.kmz, 'maptiles/', Extract.DIST_EN);
         ex._maps = { lay, ong };
-        if ((lay && lay.missing) || (ong && ong.missing)) problems.push('خريطة المشروع: فيه أجزاء من الخريطة برا المناطق المحفوظة، فظهرت من غير شوارع — ابعت الـ KMZ لـ Claude يضيفها');
+        if ((lay && lay.missing) || (ong && ong.missing)) problems.push(window.STANDALONE ? 'خريطة المشروع: ما قدرتش أحمّل الشوارع لجزء من الخريطة — اتأكد إن النت شغال وجرّب تاني' : 'خريطة المشروع: المنطقة دي برا الخرايط المحفوظة جوه claude.ai، فظهرت من غير شوارع. النسخة المستقلة (bassamelgendy.github.io/hill-reports) بتجيب الشوارع لأي منطقة');
       } catch (e) { console.error(e); problems.push('رسم الخرايط: ' + (e.message || e)); }
     }
     const dashFile = files.find(f => f.kind === 'dashboard');
@@ -2328,7 +2340,7 @@ $('#dlBtn').addEventListener('click', async () => {
     const cd = chartsFor();
     const buf = await ReportEngine.render(JSZip, await baseDocx(), T, imgs, cd.charts);
     const fname = (R.po || 'Project') + '_HILL_Monthly_Report_' + (R._month || '') + '.docx';
-    if (!downloads) throw new Error('التنزيل مش متاح في العرض ده. افتح الصفحة على claude.ai.');
+    if (!downloads) throw new Error('التنزيل مقفول لأنك داخل بصلاحية "عرض بس". اطلب من صاحب التطبيق يضيفك بالإيميل من Share بصلاحية "استخدام"، أو استخدم النسخة المستقلة: https://bassamelgendy.github.io/hill-reports/');
     await downloads.save({ filename: fname, data: buf });
     m.className = 'msg ok'; m.textContent = 'اتنزّل: ' + fname + '. افتحه في Word ووافق على "تحديث الحقول" عشان الفهرس يتظبط.';
     await saveProject(cd);

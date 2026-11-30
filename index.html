@@ -744,8 +744,8 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     const ps = blocks.filter(b => b.type === 'p').map(b => b.text);
     const mi = ps.findIndex(x => /^Monthly Status Report$/i.test(x));
     if (mi > 0) { const above = ps.slice(Math.max(0, mi - 3), mi).filter(x => /[A-Za-z]/.test(x)); const unit = above.find(x => x === x.toUpperCase() && /UNIT|CLUSTER|–/.test(x)); const nm = above.filter(x => x !== unit).pop(); if (nm) profile.proj_name_en = nm; if (unit) profile.business_unit = unit; }
-    const ar = ps.find(x => /اسم المشروع/.test(x)); if (ar) profile.proj_name_ar = ar.replace(/.*اسم المشروع\s*:?\s*/, '').split(/موقع المشروع/)[0].trim();
-    const loc = ps.find(x => /موقع المشروع/.test(x)); if (loc) profile.proj_loc_ar = loc.replace(/.*موقع المشروع\s*:?\s*/, '').trim();
+    const ar = ps.find(x => /اسم المشروع/.test(x)); if (ar) profile.proj_name_ar = ar.replace(/.*اسم المشروع\s*:?\s*/, '').split(/موقع المشروع|التقرير الدوري|رقم التقرير/)[0].trim();
+    const loc = ps.find(x => /موقع المشروع/.test(x)); if (loc) profile.proj_loc_ar = loc.replace(/.*موقع المشروع\s*:?\s*/, '').split(/التقرير الدوري|رقم التقرير|\d{1,2}\s*-\s*[\u0600-\u06FF]/)[0].trim();
     return { profile, carry };
   }
 
@@ -967,6 +967,20 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   }
 
   // risk register from Excel: column names in Arabic or English
+  function voRows(rows) {
+    if (!rows.length) return [];
+    const keys = Object.keys(rows[0]);
+    const col = (...res) => { for (const re of res) { const k = keys.find(k => re.test(String(k).replace(/\s+/g, ' ').trim())); if (k) return k; } return undefined; };
+    const c = {
+      track: col(/letter|tracking/i, /رقم الخطاب/), po: col(/^p\.?\s*o\.?\b(?!.*date)(?!.*issu)/i, /erp/i, /أمر الشراء/), no: col(/v\.?\s*o\.?\s*(no|number|#)/i, /رقم الأمر التغييري|رقم التغيير/),
+      desc: col(/desc/i, /الوصف|وصف/), budget: col(/budget|cost|value|amount/i, /القيمة|التكلفة/), time: col(/time|days|duration/i, /المدة|الأيام/),
+      sub_hq: col(/h\.?\s*q/i, /submission.*(head|hq)/i, /الرئيسي/), sub_comm: col(/committee|negotiat/i, /اللجنة/), ball: col(/ball/i),
+      po_date: col(/(p\.?\s*o|issu).*date/i, /date.*issu/i), status: col(/status/i, /الحالة/), cmt: col(/comment|remark|note/i, /ملاحظات/)
+    };
+    const S = v => v == null ? '' : (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).replace(/\s+/g, ' ').trim());
+    return rows.map(r => { const o = {}; for (const [k, h] of Object.entries(c)) o[k] = h ? S(r[h]) : ''; return o; })
+      .filter(x => x.desc || x.no || x.track);
+  }
   function riskRows(rows) {
     if (!rows.length) return [];
     const keys = Object.keys(rows[0]);
@@ -1078,7 +1092,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     return out;
   }
 
-  const api = { prevPdfSections, mapDeliverables, prevSignatures, parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
+  const api = { voRows, prevPdfSections, mapDeliverables, prevSignatures, parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Extract = api;
 })(this);
 
@@ -1271,7 +1285,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       { item: 'Expected Amount for ' + (nm ? MON[nm.getMonth()] : '') + '.', amt: approvedYear != null && actAmt != null ? money(approvedYear - actAmt, 0) : '', pct: '', cmt: '' }];
 
     // ---------------- VO
-    R.vo = (ctr && ctr.variations || []).map(v => ({ desc: v.desc, budget: v.value, time: v.days, sub_hq: v.sub, status: v.status, cmt: v.cmt }));
+    R.vo = (ex && ex.vo) ? ex.vo.slice() : [];
 
 
     // ---------------- submittals
@@ -1347,6 +1361,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     v2(R, profile, carry, history || {}, ctr, ex || {}, man);
     keepPrevious(R, prev, ctr, ex || {}, man);
     delivLengths(R);
+    if (!String(R.proj_name_en || '').trim()) R.proj_name_en = profile.proj_name_en || (ctr && ctr.info && ctr.info.name) || '';
     finalize(R);
     if (R._keepText) Object.assign(R, R._keepText);
     return R;
@@ -1463,21 +1478,33 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   function delivLengths(R) {
     const rows = (R.deliv10 || []).map(d => Object.assign({}, d));
     if (!rows.length) return;
-    const lm = (R.works || []).filter(w => /\(\s*(m|lm)\s*\)|\bmeter|\blm\b/i.test(w.item) && w.total !== '' && w.total != null);
+    const junk = t => !String(t || '').replace(/[.\s•…\d-]/g, '').trim();   // dot leaders from a table of contents
+    rows.forEach(d => { if (junk(d.text)) d.text = ''; });
+    const catOf = t => {
+      t = String(t || '').toLowerCase();
+      if (/treatment plant|\bstp\b|\bwwtp\b/.test(t)) return 0; if (/purif/.test(t)) return 1; if (/pump(ing)? station|lift station/.test(t)) return 2;
+      if (/operational tank/.test(t)) return 3; if (/strategic tank/.test(t)) return 4; if (/\btse\b|treated sewage/.test(t)) return 9;
+      if (/transmission|trunk/.test(t)) return /sew|waste/.test(t) ? 8 : 7;
+      if (/sew|waste|drain|manhole|\bvc\b|vitrified|gravity/.test(t)) return 6; if (/water/.test(t)) return 5; return -1;
+    };
+    const projCat = catOf([R.proj_name_en, R.scope, R.goal, R.classification].join(' '));
+    const lm = (R.works || []).filter(w => /\(\s*(m|lm|l\.m)\s*\)|\bmeter|\blm\b/i.test(w.item) && w.total !== '' && w.total != null);
     const n = v => +String(v).replace(/,/g, '');
-    let idx = rows.findIndex(d => String(d.text || '').trim());
-    if (idx < 0) {
-      const t = (R.proj_name_en + ' ' + (R.scope || '')).toLowerCase();
-      idx = /tse/.test(t) ? 9 : /transmission/.test(t) ? (/sew|waste/.test(t) ? 8 : 7) : /sew|waste|drain/.test(t) ? 6 : /water/.test(t) ? 5 : -1;
-    }
-    if (idx < 0 || idx >= rows.length) return;
+    const fmt = v => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
     if (lm.length) {
-      const tot = lm.reduce((a, w) => a + n(w.total), 0);
-      const fmt = v => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
-      const lines = ['Total length: ' + fmt(tot) + ' LM'].concat(lm.map(w => '• ' + w.item.replace(/\s*\(\s*(m|lm)\s*\)\s*$/i, '').trim() + ': ' + fmt(n(w.total)) + ' LM'));
-      rows[idx].text = lines.join('\n');
+      // group the pipes by category (an item that says nothing goes to the project's category)
+      const groups = new Map();
+      for (const w of lm) { let c = catOf(w.item); if (c < 0) c = projCat; if (c < 0) c = 6; (groups.get(c) || groups.set(c, []).get(c)).push(w); }
+      rows.forEach(d => { d.text = ''; });
+      for (const [c, ws] of groups) {
+        const tot = ws.reduce((a, w) => a + n(w.total), 0);
+        rows[c].text = [fmt(tot) + ' LM'].concat(ws.map(w => '• ' + w.item.replace(/\s*\(\s*(m|lm|l\.m)\s*\)\s*$/i, '').trim() + ': ' + fmt(n(w.total)) + ' LM')).join('\n');
+      }
+    } else {
+      // no quantities this month: keep last month's text, in its right row
+      const txt = rows.map(d => d.text).filter(Boolean).join('\n');
+      if (txt) { let c = catOf(txt); if (c < 0) c = projCat; if (c >= 0) { rows.forEach(d => { d.text = ''; }); rows[c].text = txt; } }
     }
-    rows.forEach((d, i) => { if (i !== idx) d.text = ''; });
     R.deliv10 = rows;
   }
   function keepPrevious(R, prev, ctr, ex, man) {
@@ -2190,7 +2217,7 @@ const SECTIONS = [
   { t: '5.1 Invoices and progress curve', src: 'تقرير المقاول + لوج المستخلصات', f: [['adv_amt', 'Advance Payment'], ['adv_pct', 'Advance %'], ['act_amt', 'Actual progress (SAR)'], ['act_pct', 'Actual progress %'], ['inv_sub_amt', 'Invoices Submitted'], ['inv_sub_pct', 'Invoices Submitted %'], ['inv_app_amt', 'Invoices Approved'], ['inv_app_pct', 'Invoices Approved %']], imgs: ['payment'], hint: 'الرسم البياني: Actual Invoice Cost Cumulative من لوج المستخلصات، وPhysical Progress (EV) = الفعلي التراكمي × قيمة العقد.' },
   { t: '5.2 Cash Flow', src: 'داشبورد NWC (Project Cash Flow)', imgs: ['dashview'], f: [['cf1_amt', 'Approved Amount for the year'], ['cf1_pct', '%'], ['cf2_amt', 'Total Amount Delivered'], ['cf2_pct', '%'], ['cf3_amt', 'Total Amount Remaining'], ['cf3_pct', '%'], ['cf4_amt', 'Expected Amount — month +1'], ['cf4_pct', '%'], ['cf5_amt', 'Expected Amount — month +2'], ['cf5_pct', '%'], ['cf6_amt', 'Expected Amount — month +3'], ['cf6_pct', '%']], list: 'dash', dashAI: true, hint: 'جدول الداشبورد تحت بيتحفظ مع المشروع. ارفع صورة الداشبورد كل شهر وClaude يقراها، أو عدّل الأرقام بإيدك. لو عدّلت الجدول دوس "أعد الحساب".' },
   { t: '6- Time Schedule Submission & Approval', src: 'الشهر اللي فات', list: 'sched' },
-  { t: '7- Variation Orders Status', src: 'تقرير المقاول', list: 'vo' },
+  { t: '7- Variation Orders Status', src: 'ملف الـ VO بس (فاضي = Not applicable)', list: 'vo' },
   { t: '8- Project Risks', src: 'سجل المخاطر (الشهر اللي فات)', list: 'risks' },
   { t: '9- Resources Manpower and Equipment', src: 'تقرير المقاول + التراكمي', f: [['mp_mp', 'Manpower month — Planned'], ['mp_ma', 'Manpower month — Actual'], ['mp_mv', 'Manpower month — Variance'], ['mp_cp', 'Manpower cumulative — Planned'], ['mp_ca', 'Manpower cumulative — Actual'], ['mp_cv', 'Manpower cumulative — Variance'], ['eq_mp', 'Equipment month — Planned'], ['eq_ma', 'Equipment month — Actual'], ['eq_mv', 'Equipment month — Variance'], ['eq_cp', 'Equipment cumulative — Planned'], ['eq_ca', 'Equipment cumulative — Actual'], ['eq_cv', 'Equipment cumulative — Variance']], imgs: ['manpower', 'equipment'], hint: 'التراكمي = مجموع الشهور المحفوظة + الرصيد قبل بدء التتبع (في إعدادات المشروع).' },
   { t: '10- Project Deliverables (Scope)', src: 'بيانات المشروع', list: 'deliv10' },
@@ -2356,7 +2383,9 @@ async function pageImage(doc, n, scale = 1.4) {
 // one upload box per input
 const USLOTS = [
   { k: 'contractor', t: 'تقرير المقاول الشهري', acc: '.docx,.pdf', ty: 'Word / PDF', one: true },
-  { k: 'prev', t: 'تقريرك القديم (الشهر اللي فات)', acc: '.docx,.pdf', ty: 'Word / PDF', one: true, hint: 'التقرير بيبدأ منه، وأي حاجة ما جالهاش ملف جديد بتفضل زيه' },
+  { k: 'prev', t: 'تقريرك القديم — Word', acc: '.docx,.pdf', ty: 'Word', one: true, hint: 'التقرير بيبدأ منه، وأي حاجة ما جالهاش ملف جديد بتفضل زيه. ارفع الـ Word والـ PDF الاتنين لو عندك' },
+  { k: 'prevpdf', t: 'تقريرك القديم — PDF', acc: '.pdf,.docx', ty: 'PDF', one: true, hint: 'منه التوقيعات وجدول الحضور بشكلهم، والعنوان الأحمر الكبير' },
+  { k: 'vo', t: 'Variation Orders (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true, hint: 'جدول قسم 7 بيتملى من الملف ده بس — من غيره بيتكتب Not applicable for this month' },
   { k: 'risk', t: 'سجل المخاطر (Risk Register)', acc: '.xlsx,.xls,.pdf', ty: 'Excel / PDF', one: true, hint: 'بيملا جدول قسم 8 — الـ PDF محتاج Claude (نسخة claude.ai)' },
   { k: 'invoices', t: 'سجل المستخلصات (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
   { k: 'wir', t: 'سجل WIR (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
@@ -2417,7 +2446,7 @@ async function addToSlot(sl, list) {
       if (sl.k === 'jawlah' && d !== 'jawlah') warn = 'مش لاقي فيه أرقام جولات (DV…)';
       if (sl.k === 'mom' && d !== 'mom') warn = 'الملف ده مش شكله محضر اجتماع (Minutes of Meeting)';
       if (sl.k === 'kmz' && d !== 'kmz') warn = 'الملف ده مش خريطة KMZ/KML. من Google My Maps: ⋮ ← Export to KML/KMZ.';
-      if ((sl.k === 'contractor' || sl.k === 'prev') && !['docx', 'contractor-pdf', 'mom', 'jawlah'].includes(d)) warn = 'الملف ده مش تقرير Word/PDF.';
+      if ((sl.k === 'contractor' || sl.k === 'prev' || sl.k === 'prevpdf') && !['docx', 'contractor-pdf', 'mom', 'jawlah'].includes(d)) warn = 'الملف ده مش تقرير Word/PDF.';
       if (['dashboard', 'payment', 'layout', 'progmap', 'procurement', 'photo'].includes(sl.k) && d !== 'image') warn = 'الخانة دي للصور بس.';
     } catch (e) { warn = e.userMsg ? e.message : 'مش قادر أقرأ الملف: ' + (e.message || e); }
     let kind = sl.k;
@@ -2793,13 +2822,13 @@ async function build() {
     if (dashOcr) ex._dashOcr = true;
     const man = { inv_app: numIn($('#mInvApp').value), cutoff: cutoffTxt };
     let prof = P.profile || {}, carry = P.carry || {};
-    const prevF = files.find(f => f.slot === 'prev' && ok(f));
-    const prevIsPdf = prevF ? (await sniff(prevF.file)) === 'pdf' : false;
+    // old report: a Word file, a PDF file, or both (Word wins for text, PDF fills what Word lacks)
+    const prevAll = files.filter(f => (f.slot === 'prev' || f.slot === 'prevpdf') && ok(f));
+    let prevW = null, prevP = null;
+    for (const f of prevAll) { if ((await sniff(f.file)) === 'pdf') prevP = prevP || f; else prevW = prevW || f; }
+    const prevF = prevP || prevW;
     let pr = null, prevVals = null;
-    if (prevF && !prevIsPdf) {
-      pr = await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevReport(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml));
-      if (pr) prevVals = await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevValues(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml));
-    } else if (prevF) {
+    if (prevP) {
       say('بقرأ تقريرك القديم (PDF)…');
       const pp = await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevPdf((await pdfPages(prevF.file)).pages));
       if (pp) {
@@ -2845,7 +2874,36 @@ async function build() {
         }
       }
     }
+    if (prevW) {
+      const prW = await tryFile(prevW, 'تقريرك القديم (Word)', async () => Extract.parsePrevReport(JSZip, new Uint8Array(await prevW.file.arrayBuffer()), parseXml));
+      const pvW = prW ? await tryFile(prevW, 'تقريرك القديم (Word)', async () => Extract.parsePrevValues(JSZip, new Uint8Array(await prevW.file.arrayBuffer()), parseXml)) : null;
+      if (prW) {
+        if (!pr) pr = prW;
+        else {
+          for (const [k, v] of Object.entries(prW.profile || {})) if (v !== '' && v != null) pr.profile[k] = v;
+          for (const [k, v] of Object.entries(prW.carry || {})) if (Array.isArray(v) ? v.length : v) pr.carry[k] = v;
+        }
+      }
+      if (pvW) {
+        if (!prevVals) prevVals = pvW;
+        else {
+          for (const [k, v] of Object.entries(pvW.values || {})) if (v !== '' && v != null) prevVals.values[k] = v;
+          for (const [k, v] of Object.entries(pvW.lists || {})) if (Array.isArray(v) && v.length) prevVals.lists[k] = v;
+          if (pvW.history && Object.values(pvW.history).some(a => Array.isArray(a) && a.length)) prevVals.history = pvW.history;
+        }
+      }
+    }
     if (!prevVals && P.last) prevVals = P.last;
+    // 7. variation orders only from their own file
+    const voF = files.find(f => f.slot === 'vo' && ok(f));
+    if (voF) {
+      const vo = await tryFile(voF, 'سجل Variation Orders', async () => {
+        const rows = Extract.voRows(Extract.sheetRows(XLSX, new Uint8Array(await voF.file.arrayBuffer())));
+        if (!rows.length) throw new Error('ما لقيتش أعمدة الـ VO (Description / Status ...) في الملف');
+        return rows;
+      });
+      if (vo) { ex.vo = vo; ex._vo = vo.length; }
+    }
     const riskF = files.find(f => f.slot === 'risk' && ok(f));
     if (riskF) {
       const isPdf = (await sniff(riskF.file)) === 'pdf';
@@ -2890,11 +2948,16 @@ async function build() {
     // signatures carried from last month's report
     if (prevF) {
       try {
-        let sig = null;
-        if (prevIsPdf) { const pd = await pdfPages(prevF.file); sig = { cover: await pdfCoverSignatures(pd.doc), att: [] }; }
-        else {
-          const raw = await Extract.prevSignatures(JSZip, new Uint8Array(await prevF.file.arrayBuffer()));
-          sig = { cover: { nwc: raw.cover.nwc && await imgFromBytes(raw.cover.nwc.bytes, raw.cover.nwc.ext), hill: raw.cover.hill && await imgFromBytes(raw.cover.hill.bytes, raw.cover.hill.ext) }, att: [] };
+        const sig = { cover: {}, att: [] };
+        if (prevP) { const pd = await pdfPages(prevP.file); Object.assign(sig.cover, await pdfCoverSignatures(pd.doc) || {}); }
+        if (prevW) {
+          const raw = await Extract.prevSignatures(JSZip, new Uint8Array(await prevW.file.arrayBuffer()));
+          for (const k of ['nwc', 'hill']) {
+            const r = raw.cover[k]; if (!r) continue;
+            const im = await imgFromBytes(r.bytes, r.ext); if (!im) continue;
+            if (r.place) im.place = r.place; else if (sig.cover[k] && sig.cover[k].place) im.place = sig.cover[k].place;
+            sig.cover[k] = im;
+          }
           for (const a of raw.att) { const im = await imgFromBytes(a.im.bytes, a.im.ext); if (im) sig.att.push({ name: a.name, im }); }
         }
         for (const [k, slot] of [['nwc', 'sig_nwc'], ['hill', 'sig_hill']]) {
@@ -2930,6 +2993,7 @@ async function build() {
     const nx = ['wir', 'submittals', 'invoices', 'mir', 'ncr'].filter(k => ex[k]).length; if (nx) bits.push(nx + ' ملفات Excel');
     if (ex.tours) bits.push(ex.tours.length + ' جولة Jawlah');
     if (ex._prev) bits.push('تقريرك القديم (' + ex._prev + ' جدول)');
+    if (ex._vo) bits.push(ex._vo + ' Variation Order');
     if (ex._risk) bits.push('سجل المخاطر (' + ex._risk + ' خطر)');
     if (ex.comms) bits.push(ex.comms.length + ' محضر اجتماع');
     if (ex._sigs) bits.push(ex._sigs + ' توقيع من تقريرك القديم');

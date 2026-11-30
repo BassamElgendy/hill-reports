@@ -745,6 +745,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     const mi = ps.findIndex(x => /^Monthly Status Report$/i.test(x));
     if (mi > 0) { const above = ps.slice(Math.max(0, mi - 3), mi).filter(x => /[A-Za-z]/.test(x)); const unit = above.find(x => x === x.toUpperCase() && /UNIT|CLUSTER|–/.test(x)); const nm = above.filter(x => x !== unit).pop(); if (nm) profile.proj_name_en = nm; if (unit) profile.business_unit = unit; }
     const ar = ps.find(x => /اسم المشروع/.test(x)); if (ar) profile.proj_name_ar = ar.replace(/.*اسم المشروع\s*:?\s*/, '').split(/موقع المشروع/)[0].trim();
+    const loc = ps.find(x => /موقع المشروع/.test(x)); if (loc) profile.proj_loc_ar = loc.replace(/.*موقع المشروع\s*:?\s*/, '').trim();
     return { profile, carry };
   }
 
@@ -1005,6 +1006,9 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       const name = (d.match(/<wp:docPr[^>]*name="([^"]*)"/) || [])[1] || '';
       const y = +((d.match(/<wp:positionV[^>]*>\s*<wp:posOffset>(-?\d+)<\/wp:posOffset>/) || [])[1] || 0);
       const im = await media(rid); if (!im || TEMPLATE_SIZES.has(im.bytes.length) || im.bytes.length > 600000) continue;
+      const pH = d.match(/<wp:positionH relativeFrom="page">\s*<wp:posOffset>(-?\d+)<\/wp:posOffset>/), pV = d.match(/<wp:positionV relativeFrom="page">\s*<wp:posOffset>(-?\d+)<\/wp:posOffset>/);
+      const ext = d.match(/<wp:extent cx="(\d+)" cy="(\d+)"/);
+      if (pH && pV && ext) im.place = [+pH[1], +pV[1], +ext[1], +ext[2]].map(v => +(v / 360000).toFixed(3)).join(',');
       cands.push({ name, y, im });
     }
     const byName = n => cands.find(c => c.name === n);
@@ -1120,7 +1124,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   const PROFILE_KEYS = ['proj_name_en', 'proj_name_ar', 'proj_loc_ar', 'business_unit', 'po', 'op_id', 'contract_value', 'value_mod_ex',
     'contractor', 'contractor_pm', 'consultant', 'consultant_pm', 'start', 'end_contract', 'end_mod', 'period_days', 'eot_days',
     'classification', 'scope', 'goal', 'districts', 'works_filter', 'risks_note', 'procurement_note', 'appendix_note', 'sv_threshold',
-    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url', 'payment_url', 'works_items', 'attimg_url'];
+    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url', 'payment_url', 'works_items', 'attimg_url', 'sig_nwc_pos', 'sig_hill_pos'];
 
   function statusFromSV(sv, thr) {
     thr = +thr || 10;
@@ -1268,7 +1272,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
 
     // ---------------- VO
     R.vo = (ctr && ctr.variations || []).map(v => ({ desc: v.desc, budget: v.value, time: v.days, sub_hq: v.sub, status: v.status, cmt: v.cmt }));
-    if (!R.vo.length) R.vo = [{ track: 'Not applicable for this month' }];
+
 
     // ---------------- submittals
     const fromCtr = (ctr && ctr.shopDrawings || []).map(s => ({ desc: s.desc, submitted: 1, approved: /approv/i.test(s.status) ? 1 : '—', revise: /(reject|revise|disapprov)/i.test(s.status) ? 1 : '—', pend_auth: '—', pend_eng: /under review|submitted/i.test(s.status) ? 1 : '—', overdue: '—' }));
@@ -1342,6 +1346,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     R._history = JSON.parse(JSON.stringify(history || { progress: [], trir: [] }));
     v2(R, profile, carry, history || {}, ctr, ex || {}, man);
     keepPrevious(R, prev, ctr, ex || {}, man);
+    delivLengths(R);
     finalize(R);
     if (R._keepText) Object.assign(R, R._keepText);
     return R;
@@ -1454,6 +1459,27 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
 
 
   // Start from last month's report: every value stays as it was unless this month's files replaced it.
+  // section 10: lengths of the project (from the section-11 quantities) in front of its category; other rows stay empty
+  function delivLengths(R) {
+    const rows = (R.deliv10 || []).map(d => Object.assign({}, d));
+    if (!rows.length) return;
+    const lm = (R.works || []).filter(w => /\(\s*(m|lm)\s*\)|\bmeter|\blm\b/i.test(w.item) && w.total !== '' && w.total != null);
+    const n = v => +String(v).replace(/,/g, '');
+    let idx = rows.findIndex(d => String(d.text || '').trim());
+    if (idx < 0) {
+      const t = (R.proj_name_en + ' ' + (R.scope || '')).toLowerCase();
+      idx = /tse/.test(t) ? 9 : /transmission/.test(t) ? (/sew|waste/.test(t) ? 8 : 7) : /sew|waste|drain/.test(t) ? 6 : /water/.test(t) ? 5 : -1;
+    }
+    if (idx < 0 || idx >= rows.length) return;
+    if (lm.length) {
+      const tot = lm.reduce((a, w) => a + n(w.total), 0);
+      const fmt = v => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const lines = ['Total length: ' + fmt(tot) + ' LM'].concat(lm.map(w => '• ' + w.item.replace(/\s*\(\s*(m|lm)\s*\)\s*$/i, '').trim() + ': ' + fmt(n(w.total)) + ' LM'));
+      rows[idx].text = lines.join('\n');
+    }
+    rows.forEach((d, i) => { if (i !== idx) d.text = ''; });
+    R.deliv10 = rows;
+  }
   function keepPrevious(R, prev, ctr, ex, man) {
     if (!prev) return;
     const V = prev.values || {}, L = prev.lists || {};
@@ -1544,12 +1570,19 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       if (on) { n++; T[k + '_n'] = n; const same = prevOrg === a.org; T[k + '_org'] = same ? '' : a.org; T[k + '_vm'] = same ? 'continue' : 'restart'; prevOrg = a.org; }
     });
     T.has_attimg = !!R._attimg; T.tbl_att = !R._attimg;
+    const realVo = (R.vo || []).filter(v => Object.entries(v || {}).some(([k, x]) => String(x == null ? '' : x).trim() && !/not applicable/i.test(String(x))));
+    T.vo = realVo; T.tbl_vo = realVo.length > 0; T.no_vo = !T.tbl_vo;
     const st = String(R.status || '').toLowerCase();
+    T.st_label = /ahead/.test(st) ? 'AHEAD OF SCHEDULE' : 'ON TRACK';
+    { const wide = T.st_label.length > 8 ? 1 : 0, d = 1000000; // EMU added for the long label
+      T.st_w1301808 = 1301808 + wide * d; T.st_w1381850 = 1381850 + Math.round(wide * d * 1381850 / 1301808);
+      T.st_w1051191 = 1051191 + Math.round(wide * d * 1381850 / 1301808); T.st_w688494 = 688494 + Math.round(wide * d * 1381850 / 1301808); }
     T.st_ontrack = /on ?schedule|on ?track|ahead/.test(st); T.st_delayed = /delay|behind/.test(st); T.st_troubled = /troubl|critical/.test(st);
     if (!T.st_ontrack && !T.st_delayed && !T.st_troubled) T.st_ontrack = T.st_delayed = T.st_troubled = true;
     (R.deliv10 || []).forEach((d, i) => { T['d' + (i + 1)] = d.text; });
     (R.exrows || []).forEach((e, i) => { T['ex' + (i + 1) + '_p'] = e.p; T['ex' + (i + 1) + '_c'] = e.c; T['ex' + (i + 1) + '_r'] = e.r; });
     for (const k of ['risks', 'act', 'tours', 'mom', 'works']) T[k] = R[k] || [];
+    T.vo = (R.vo || []).filter(v => Object.entries(v || {}).some(([k, x]) => String(x == null ? '' : x).trim() && !/not applicable/i.test(String(x))));
     return T;
   }
 
@@ -1719,6 +1752,14 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
                    .replace(new RegExp('(<Relationship[^>]*Target=")[^"]*("[^>]*Id="' + rid + '")'), '$1' + path + '$2');
         done.add(rid);
       }
+      if (img.place && /<wp:anchor/.test(d)) {
+        const [x, y, w, h] = String(img.place).split(',').map(v => Math.round(+v * 360000));
+        if ([x, y, w, h].every(v => isFinite(v)) && w > 0 && h > 0) {
+          let dd = d.replace(/(<wp:positionH relativeFrom="page">\s*<wp:posOffset>)-?\d+/, '$1' + x).replace(/(<wp:positionV relativeFrom="page">\s*<wp:posOffset>)-?\d+/, '$1' + y);
+          out += dd.replace(/cx="\d+" cy="\d+"/g, 'cx="' + w + '" cy="' + h + '"');
+          continue;
+        }
+      }
       const cx = +d.match(/<wp:extent cx="(\d+)"/)[1], cy = +d.match(/<wp:extent cx="\d+" cy="(\d+)"/)[1];
       let ncx = cx, ncy = Math.round(cx * img.h / img.w);
       if (ncy > cy) { ncy = cy; ncx = Math.round(cy * img.w / img.h); }
@@ -1878,6 +1919,213 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   const api = { layout, ongoing };
   if (typeof module !== 'undefined') module.exports = api; else root.MapDraw = api;
 })(this);
+
+</script>
+<script>
+// Reads the NWC "Project Cash Flow" dashboard screenshot without Claude (standalone version).
+// Tesseract reads the monthly table row by row; the readings are then corrected with the table's own arithmetic
+// (cumulative = previous cumulative + monthly), which fixes the usual 3/5/9/0 and 1/7 confusions of small fonts.
+(function (root) {
+  const CONF = { 0: [8, 9, 6], 1: [7, 4], 2: [7], 3: [5, 9, 8], 4: [1], 5: [3, 6, 9], 6: [5, 8, 0], 7: [1, 2], 8: [3, 0, 9, 6], 9: [3, 0, 8, 5] };
+  const MONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  // every plausible value for one OCR reading, with the number of edits it needs
+  function cands1(str, dec) {
+    const out = new Map();
+    if (str == null) return out;
+    const raw = String(str), d = raw.replace(/[^0-9]/g, '');
+    if (!d) return out;
+    const dot = raw.indexOf('.'), intLen = dot >= 0 ? raw.slice(0, dot).replace(/[^0-9]/g, '').length : null;
+    const add = (s, c) => {
+      if (!s) return;
+      if (intLen != null && s.length !== intLen + dec) return;   // the decimal point is read reliably
+      const v = +(parseInt(s, 10) / Math.pow(10, dec)).toFixed(dec); if (!out.has(v) || out.get(v) > c) out.set(v, c);
+    };
+    const variants = [[d, 0]];
+    for (let i = 0; i < d.length; i++) variants.push([d.slice(0, i) + d.slice(i + 1), 1]);
+    for (const [s, c0] of variants) {
+      add(s, c0);
+      for (let i = 0; i < s.length; i++) for (const a of CONF[s[i]] || []) {
+        const s1 = s.slice(0, i) + a + s.slice(i + 1); add(s1, c0 + 1);
+        if (c0 === 0) for (let j = i + 1; j < s.length; j++) for (const b of CONF[s[j]] || []) add(s1.slice(0, j) + b + s1.slice(j + 1), 2);
+      }
+    }
+    return out;
+  }
+  // a cell can have several readings (different zooms); the cost of a value is its average edit distance over them
+  function cands(cell, dec) {
+    const reads = (Array.isArray(cell) ? cell : [cell]).filter(x => x != null && x !== '');
+    const per = reads.map(r => cands1(r, dec)).filter(m => m.size);
+    const out = new Map();
+    if (!per.length) return out;
+    const keys = new Set(); per.forEach(m => m.forEach((_, k) => keys.add(k)));
+    for (const k of keys) out.set(k, per.reduce((a, m) => a + Math.min(m.has(k) ? m.get(k) : 3, 3), 0) / per.length);
+    return out;
+  }
+  const best = m => { let v = null, c = 1e9; for (const [k, x] of m) if (x < c) { c = x; v = k; } return v; };
+
+  // monthly row M + cumulative row C (arrays by column, null = empty); start = cumulative value before the first column
+  function solveChain(M, C, decM, decC, start) {
+    const idx = C.map((x, i) => x == null ? -1 : i).filter(i => i >= 0);
+    if (!idx.length) return { M: M.map(x => x == null ? null : best(cands(x, decM))), C: C.map(() => null), fixed: 0 };
+    const cm = M.map(x => cands(x, decM)), cc = C.map(x => cands(x, decC));
+    const TOL = 0.0105;
+    // DP over the cumulative values
+    let layer = new Map();   // value -> {cost, path:[{c, m}]}
+    const first = idx[0];
+    for (const [v, c] of cc[first]) {
+      let mv = cm[first].size ? best(cm[first]) : null, mc = 0, pen = 0;
+      if (start != null) {
+        mv = null; mc = 3;
+        for (const [m, k0] of cm[first]) { const e = Math.abs(start + m - v); const k = k0 + (e < 0.0005 ? 0 : 0.3); if (e <= TOL && k < mc) { mv = m; mc = k; } }
+        if (mv == null) { pen = 3; mv = best(cm[first]); mc = 0; }
+      }
+      layer.set(v, { cost: c + mc + pen, path: [{ i: first, c: v, m: mv }] });
+    }
+    for (const i of idx.slice(1)) {
+      const next = new Map();
+      for (const [v, c] of cc[i]) {
+        let bestS = null;
+        for (const [pv, st] of layer) {
+          let mv = null, mc = 9;
+          for (const [m, k0] of cm[i]) { const e = Math.abs(pv + m - v); const k = k0 + (e < 0.0005 ? 0 : 0.3); if (e <= TOL && k < mc) { mv = m; mc = k; } }
+          const tot = st.cost + c + (mv == null ? 4 : mc);
+          if (!bestS || tot < bestS.cost) bestS = { cost: tot, path: st.path.concat([{ i, c: v, m: mv == null ? best(cm[i]) : mv }]) };
+        }
+        if (bestS) next.set(v, bestS);
+      }
+      // keep the 60 cheapest states
+      layer = new Map([...next.entries()].sort((a, b) => a[1].cost - b[1].cost).slice(0, 60));
+    }
+    const fin = [...layer.values()].sort((a, b) => a.cost - b.cost)[0];
+    const outC = C.map(() => null), outM = M.map(() => null);
+    for (let i = 0; i < M.length; i++) outM[i] = M[i] == null ? null : best(cm[i]);
+    let fixed = 0;
+    for (const p of fin.path) {
+      outC[p.i] = p.c; if (p.m != null) outM[p.i] = p.m;
+    }
+    return { M: outM, C: outC, fixed, cost: fin.cost };
+  }
+
+  // elapsed time row: rises by 1.3..2.0 points a month
+  function solveElapsed(E) {
+    const cs = E.map(x => cands(x, 1));
+    let layer = new Map();
+    const idx = E.map((x, i) => x == null ? -1 : i).filter(i => i >= 0);
+    if (!idx.length) return E.map(() => null);
+    for (const [v, c] of cs[idx[0]]) layer.set(v, { cost: c, path: [[idx[0], v]] });
+    let prevI = idx[0];
+    for (const i of idx.slice(1)) {
+      const next = new Map(), gap = i - prevI;
+      for (const [v, c] of cs[i]) {
+        let b = null;
+        for (const [pv, st] of layer) { const inc = (v - pv) / gap; const tot = st.cost + c + (inc >= 1.3 && inc <= 2.0 ? 0 : 4); if (!b || tot < b.cost) b = { cost: tot, path: st.path.concat([[i, v]]) }; }
+        next.set(v, b);
+      }
+      layer = new Map([...next.entries()].sort((a, b) => a[1].cost - b[1].cost).slice(0, 60)); prevI = i;
+    }
+    const out = E.map(() => null);
+    for (const [i, v] of [...layer.values()].sort((a, b) => a.cost - b.cost)[0].path) out[i] = v;
+    return out;
+  }
+
+  // rows: [elapsed, pm, pc, am, ac, fm, fc] each an array of strings/null by column
+  function solveTable(rows) {
+    const n = Math.max(...rows.map(r => r.length));
+    const R = rows.map(r => Array.from({ length: n }, (_, i) => r[i] == null || r[i] === '' ? null : r[i]));
+    const el = solveElapsed(R[0]);
+    const p = solveChain(R[1], R[2], 2, 2, null);
+    const a = solveChain(R[3], R[4], 2, 2, null);
+    const lastA = a.C.reduce((acc, v, i) => v != null ? i : acc, -1);
+    const firstF = R[6].findIndex(x => x != null);
+    const f = solveChain(R[5], R[6], 2, 2, lastA >= 0 && firstF === lastA + 1 ? a.C[lastA] : null);
+    return { elapsed: el, pm: p.M, pc: p.C, am: a.M, ac: a.C, fm: f.M, fc: f.C };
+  }
+
+  // ---------------------------------------------------------------- browser part
+  function canvasFrom(img, sx, sy, sw, sh, scale, binar) {
+    const c = document.createElement('canvas'); c.width = Math.round(sw * scale) + 40; c.height = Math.round(sh * scale) + 40;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(img, sx, sy, sw, sh, 20, 20, sw * scale, sh * scale);
+    const d = g.getImageData(20, 20, Math.round(sw * scale), Math.round(sh * scale)), p = d.data;
+    let lo = 255, hi = 0; const L = new Float32Array(p.length / 4);
+    for (let i = 0; i < L.length; i++) { const v = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; L[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const thr = binar === 'fixed' ? 150 : (lo + hi) / 2;
+    for (let i = 0; i < L.length; i++) { const v = L[i] < thr ? 0 : 255; p[4 * i] = p[4 * i + 1] = p[4 * i + 2] = v; p[4 * i + 3] = 255; }
+    g.putImageData(d, 20, 20);
+    return c;
+  }
+  const cluster = (xs, tol) => { const s = xs.slice().sort((a, b) => a - b), out = []; for (const x of s) { const l = out[out.length - 1]; if (l && x - l.max <= tol) { l.max = x; l.v.push(x); } else out.push({ max: x, v: [x] }); } return out.map(o => o.v.reduce((a, b) => a + b, 0) / o.v.length); };
+
+  async function read(img, opts) {
+    opts = opts || {};
+    const T = root.Tesseract; if (!T) throw new Error('OCR library missing');
+    const w = await T.createWorker('eng', 1, opts.tess || {});
+    try {
+      const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+      // pass 1: whole picture, to find the month header and the rows of the table
+      await w.setParameters({ tessedit_pageseg_mode: '11' });
+      const s1 = 3, c1 = canvasFrom(img, 0, 0, W, H, s1, 'fixed');
+      const r1 = (await w.recognize(c1)).data.words.map(x => ({ t: x.text, x: (x.bbox.x0 + x.bbox.x1) / 2 / s1 - 20 / s1, y: (x.bbox.y0 + x.bbox.y1) / 2 / s1 - 20 / s1, h: (x.bbox.y1 - x.bbox.y0) / s1 }));
+      const mon = r1.filter(x => MONS.includes(x.t.toLowerCase().slice(0, 3)) && x.t.length <= 4);
+      const ys = cluster(mon.map(m => m.y), 4);
+      let hy = null, cnt = 0; for (const y of ys) { const n = mon.filter(m => Math.abs(m.y - y) <= 5).length; if (n > cnt) { cnt = n; hy = y; } }
+      if (hy == null || cnt < 3) throw new Error('month header not found');
+      const head = r1.filter(x => Math.abs(x.y - hy) <= 5).sort((a, b) => a.x - b.x);
+      const nums = r1.filter(x => x.y > hy + 4 && /\d/.test(x.t) && /%|\./.test(x.t));
+      let bands = cluster(nums.map(n => n.y), 3).filter(y => nums.filter(n => Math.abs(n.y - y) <= 4).length >= 2);
+      // the 7 value rows directly under the header (8th is the variance row)
+      const gap = bands.length > 1 ? Math.min(...bands.slice(1).map((y, i) => y - bands[i]).filter(g => g > 6)) : 14;
+      const rowsY = []; let y0 = bands[0];
+      for (let k = 0; k < 7; k++) { const near = bands.find(b => Math.abs(b - (y0 + k * gap)) <= gap / 3); rowsY.push(near != null ? near : y0 + k * gap); }
+      const xMin = Math.max(0, Math.min(...head.map(h => h.x)) - 45), xMax = Math.min(W, Math.max(...head.map(h => h.x)) + 75);
+      // pass 2: one strip per row, larger, numbers only
+      await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789.%- ' });
+      const scales = [3, 4, 5], reads = [];
+      for (const s2 of scales) {
+        const rowWords = [];
+        for (const y of rowsY) {
+          const top = Math.max(0, Math.round(y - gap / 2)), hh = Math.min(H - top, Math.round(gap));
+          const c2 = canvasFrom(img, xMin, top, xMax - xMin, hh, s2, 'auto');
+          rowWords.push((await w.recognize(c2)).data.words.filter(x => /\d/.test(x.text)).map(x => ({ t: x.text, x: xMin + ((x.bbox.x0 + x.bbox.x1) / 2 - 20) / s2 })));
+        }
+        reads.push(rowWords);
+      }
+      // columns = positions of the elapsed-time row (always full)
+      let cols = [];
+      for (const rw of reads) { const c = cluster(rw[0].map(x => x.x), 12); if (c.length > cols.length) cols = c; }
+      const all = cluster(reads.flatMap(rw => rw.flat().map(x => x.x)), 12);
+      if (all.length > cols.length) cols = all;
+      const colOf = x => { let b = -1, d = 1e9; cols.forEach((c, i) => { if (Math.abs(c - x) < d) { d = Math.abs(c - x); b = i; } }); return d < 25 ? b : -1; };
+      const grid = rowsY.map(() => cols.map(() => []));
+      for (const rw of reads) rw.forEach((ws, r) => { for (const w_ of ws) { const i = colOf(w_.x); if (i >= 0) grid[r][i].push(w_.t); } });
+      for (const r of grid) for (let i = 0; i < r.length; i++) if (!r[i].length) r[i] = null;
+      // month of each column: vote with the header words that read cleanly
+      const step = cols.length > 1 ? (cols[cols.length - 1] - cols[0]) / (cols.length - 1) : 60;
+      const votes = new Map();
+      for (const h of head) {
+        const mi = MONS.indexOf(h.t.toLowerCase().slice(0, 3)); if (mi < 0) continue;
+        const yr = head.find(o => o.x > h.x && o.x - h.x < step * 0.6 && /^2\d$/.test(o.t));
+        if (!yr) continue;
+        // header words sit left of their column's numbers; nearest column to the right
+        const ci = cols.findIndex(c => c > h.x - step * 0.2 && c - h.x < step * 0.9); if (ci < 0) continue;
+        const k = (2000 + +yr.t) * 12 + mi - ci; votes.set(k, (votes.get(k) || 0) + 1);
+      }
+      let k0 = null, bv = 0; for (const [k, v] of votes) if (v > bv) { bv = v; k0 = k; }
+      if (k0 == null) throw new Error('months not read');
+      const S = solveTable(grid);
+      const out = cols.map((_, i) => {
+        const k = k0 + i, m = Math.floor(k / 12) + '-' + String(k % 12 + 1).padStart(2, '0');
+        return { m, elapsed: S.elapsed[i], pm: S.pm[i], pc: S.pc[i], am: S.am[i], ac: S.ac[i], fm: S.fm[i], fc: S.fc[i] };
+      });
+      return out;
+    } finally { await w.terminate(); }
+  }
+
+  const api = { read, solveTable, cands };
+  if (typeof module !== 'undefined') module.exports = api; else root.DashOCR = api;
+})(typeof window !== 'undefined' ? window : this);
 
 </script>
 <script>
@@ -2253,6 +2501,17 @@ async function claudeJson(prompt, images) {
   const max = lim && lim.images ? lim.images.maxCount : 5;
   return sample.json(prompt, { images: (images || []).slice(0, max), modelTier: 'complex' });
 }
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) return res(); const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('ما قدرتش أحمّل قارئ الصور — اتأكد إن النت شغال')); document.head.appendChild(sc); }); }
+async function ocrDashboard(file) {
+  await loadScript(TESS_URL);
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const rows = await DashOCR.read(img);
+    return rows.filter(r => r && /^\d{4}-\d{2}$/.test(r.m));
+  } finally { URL.revokeObjectURL(url); }
+}
 async function readDashboard(file) {
   const prompt = `This is a screenshot of the National Water Company (NWC) "Project Cash Flow" dashboard (Arabic labels).
 Read the monthly table under the chart. Its header row is months (e.g. "Jun 26"). The rows are:
@@ -2369,28 +2628,46 @@ async function pdfAttendees(doc, pages) {
   return { table: null, rows };
 }
 async function pdfCoverSignatures(doc) {
+  // the signatures are pictures on page 1: take them as they are, where they are and as big as they are
   const pg = await doc.getPage(1); const sc = 3; const vp = pg.getViewport({ scale: sc });
   const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
   await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-  const cm = 28.3465 * sc * (pg.view[2] / 595.3);   // px per cm, page width-aware
-  const cut = async (x0, y0, x1, y1) => {
-    const W = Math.round((x1 - x0) * cm), H = Math.round((y1 - y0) * cm);
-    const src = c.getContext('2d').getImageData(Math.round(x0 * cm), Math.round(y0 * cm), W, H);
-    const d = src.data; let n = 0, minX = W, minY = H, maxX = 0, maxY = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      const r = d[i], g = d[i + 1], b = d[i + 2], blue = b - Math.max(r, g);
-      const keep = blue > 30 && b > 80;
-      if (keep) { n++; const p = i / 4, x = p % W, y = (p / W) | 0; if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; d[i + 3] = Math.min(255, blue * 4); }
-      else d[i + 3] = 0;
+  const ops = await pg.getOperatorList(); const O = pdfjsLib.OPS; const U = pdfjsLib.Util;
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [], imgs = [];
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], a = ops.argsArray[i];
+    if (fn === O.save) stack.push(ctm.slice()); else if (fn === O.restore) ctm = stack.pop() || ctm;
+    else if (fn === O.transform) ctm = U.transform(ctm, a);
+    else if (fn === O.paintFormXObjectBegin) { stack.push(ctm.slice()); if (a && a[0] && a[0].length === 6) ctm = U.transform(ctm, a[0]); }
+    else if (fn === O.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (fn === O.paintImageXObject || fn === O.paintInlineImageXObject || fn === O.paintImageMaskXObject) {
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(p => U.applyTransform(p, ctm));
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      imgs.push({ id: typeof a[0] === 'string' ? a[0] : '', x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
     }
-    if (n < 250) return null;
-    const o = document.createElement('canvas'); o.width = maxX - minX + 1; o.height = maxY - minY + 1;
-    const t = document.createElement('canvas'); t.width = W; t.height = H; t.getContext('2d').putImageData(src, 0, 0);
-    o.getContext('2d').drawImage(t, minX, minY, o.width, o.height, 0, 0, o.width, o.height);
-    const blob = await new Promise(r => o.toBlob(r, 'image/png'));
-    return imgFromBytes(new Uint8Array(await blob.arrayBuffer()), 'png');
+  }
+  const W = pg.view[2], H = pg.view[3];
+  const uses = {}; imgs.forEach(m => { if (m.id) uses[m.id] = (uses[m.id] || 0) + 1; });
+  // logos are drawn twice (header + cover) and the background covers the page; what is left are the signatures
+  const sigs = imgs.filter(m => (!m.id || uses[m.id] === 1) && (m.x1 - m.x0) < W * 0.45 && (m.y1 - m.y0) < H * 0.15 && (m.x1 - m.x0) > 12 && m.y1 < H - 70 && m.y0 > 60);
+  sigs.sort((a, b) => b.y1 - a.y1);
+  const ptcm = 2.54 / 72;
+  const take = async m => {
+    const r = vp.convertToViewportRectangle([m.x0, m.y0, m.x1, m.y1]);
+    const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]), w = Math.abs(r[2] - r[0]), h = Math.abs(r[3] - r[1]);
+    const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w)); o.height = Math.max(1, Math.round(h));
+    o.getContext('2d').drawImage(c, x, y, w, h, 0, 0, o.width, o.height);
+    const blob = await new Promise(res => o.toBlob(res, 'image/png'));
+    const im = await imgFromBytes(new Uint8Array(await blob.arrayBuffer()), 'png');
+    if (im) im.place = [m.x0 * ptcm, (H - m.y1) * ptcm, (m.x1 - m.x0) * ptcm, (m.y1 - m.y0) * ptcm].map(v => v.toFixed(3)).join(',');
+    return im;
   };
-  return { nwc: await cut(16.6, 14.8, 20.9, 19.2), hill: await cut(4.8, 18.9, 11.8, 23.0) };
+  // NWC signs in the upper block (Prepared for), HILL in the lower one (Prepared by)
+  const tc = await pg.getTextContent();
+  const by = (tc.items.find(it => /Prepared by/i.test(it.str)) || {}).transform;
+  const split = by ? by[5] + 60 : H * 0.42;
+  const up = sigs.filter(m => (m.y0 + m.y1) / 2 > split), low = sigs.filter(m => (m.y0 + m.y1) / 2 <= split);
+  return { nwc: up.length ? await take(up[0]) : null, hill: low.length ? await take(low[0]) : null };
 }
 async function claudePrevTables(text) {
   const lim = await sample.limits().catch(() => ({ maxPromptBytes: 150000 }));
@@ -2503,11 +2780,17 @@ async function build() {
       } catch (e) { console.error(e); problems.push('رسم الخرايط: ' + (e.message || e)); }
     }
     const dashFile = files.find(f => f.kind === 'dashboard');
+    let dashOcr = false;
     if (dashFile && sample) {
       say('Claude بيقرأ صورة الداشبورد…');
       try { ex.dash = await readDashboard(dashFile.file); } catch (e) { /* reported below */ }
     }
-    if (dashFile && !(ex.dash && ex.dash.length)) problems.push('صورة الداشبورد (' + dashFile.file.name + '): ' + (sample ? 'Claude ما قدرش يقرأ الأرقام منها' : 'قراءة الصورة محتاجة Claude ومش متاحة في النسخة دي') + ' — افتح قسم 5.2 في المراجعة، الصورة معروضة هناك، واكتب أرقامها في جدول الداشبورد ودوس "أعد حساب الكاش فلو"');
+    if (dashFile && !(ex.dash && ex.dash.length) && window.STANDALONE) {
+      say('بقرأ أرقام صورة الداشبورد… (أول مرة بياخد دقيقة)');
+      try { ex.dash = await ocrDashboard(dashFile.file); dashOcr = !!(ex.dash && ex.dash.length); } catch (e) { console.error(e); }
+    }
+    if (dashFile && !(ex.dash && ex.dash.length)) problems.push('صورة الداشبورد (' + dashFile.file.name + '): ' + (sample || window.STANDALONE ? 'ما قدرتش أقرأ الأرقام منها — ابعت صورة أوضح للجدول اللي تحت الرسم' : 'قراءة الصورة محتاجة Claude ومش متاحة في النسخة دي') + ' — أو افتح قسم 5.2 في المراجعة، الصورة معروضة هناك، واكتب أرقامها في جدول الداشبورد ودوس "أعد حساب الكاش فلو"');
+    if (dashOcr) ex._dashOcr = true;
     const man = { inv_app: numIn($('#mInvApp').value), cutoff: cutoffTxt };
     let prof = P.profile || {}, carry = P.carry || {};
     const prevF = files.find(f => f.slot === 'prev' && ok(f));
@@ -2534,6 +2817,11 @@ async function build() {
           const att = order.map(o => ({ org: o, name: '', pos: '', sig_url: '' }));
           for (const a of ex._prevAtt.rows) { const i = att.findIndex((x, n) => !x.name && order[n].toLowerCase() === String(a.org || '').toLowerCase()); if (i >= 0) { att[i].name = a.name; att[i].pos = a.pos; a._slot = i; } }
           if (att.some(a => a.name)) pr.carry.att = att;
+        }
+        if (sample) {
+          const cov = await tryFile(prevF, 'الاسم العربي من غلاف تقريرك القديم', async () => claudeJson('This is the cover page of a monthly report. Return ONLY JSON {"proj_name_ar":"the Arabic text after اسم المشروع:","proj_loc_ar":"the Arabic text after موقع المشروع:"} copied exactly.', [await pageImage(pdoc, 0)]));
+          if (cov && cov.proj_name_ar) pr.profile.proj_name_ar = cov.proj_name_ar;
+          if (cov && cov.proj_loc_ar) pr.profile.proj_loc_ar = cov.proj_loc_ar;
         }
         if (sample) {
           const riskPages = pp.text.split('\f').length > 1 ? [] : (await pdfPages(prevF.file)).pages.map((t, i) => /IM\d/.test(t) && /S\d{1,2}/.test(t) ? i : -1).filter(i => i >= 0).slice(0, 6);
@@ -2612,6 +2900,7 @@ async function build() {
         for (const [k, slot] of [['nwc', 'sig_nwc'], ['hill', 'sig_hill']]) {
           const im = sig.cover[k]; if (!im) continue;
           IMG[slot] = im; const u = await persistImage(im); if (u) R[PERSIST[slot]] = u;
+          R[slot + '_pos'] = im.place || '';
         }
         for (const a of sig.att) {
           const i = (R.att || []).findIndex(x => x.name && x.name.trim().toLowerCase() === a.name.trim().toLowerCase());
@@ -2649,6 +2938,8 @@ async function build() {
     msg.textContent = (bits.length ? 'تمام. قريت: ' + bits.join('، ') + '.' : 'تمام. مفيش ملفات جديدة — التقرير متجهز من بيانات المشروع المحفوظة.') + (msg.dataset.warn ? ' ' + msg.dataset.warn : '') + dateNote;
     if (problems.length) { msg.className = 'msg err'; msg.textContent += ' ⚠ ملفات ما اتقرتش: ' + problems.join(' — '); }
     delete msg.dataset.warn;
+    if (ex._dashOcr) msg.textContent += ' 👁 أرقام الداشبورد اتقرت آلياً من الصورة — بص عليها بسرعة في قسم 5.2 قبل التحميل.';
+    if (!String(R.proj_name_ar || '').trim() || !String(R.proj_loc_ar || '').trim()) msg.textContent += ' ✍ ناقص في الغلاف: اسم المشروع و/أو موقعه بالعربي — اكتبهم مرة واحدة في قسم "Cover" تحت، ودوس "حفظ بيانات المشروع" عشان يتحفظوا للشهور الجاية.';
     if (CTR && CTR.fromPdf) msg.textContent += ' التقرير كان PDF: ارفع صور العمالة والمعدات وصور الموقع بإيدك.';
     renderAll();
     $('#stepConf').hidden ? $('#stepReview').scrollIntoView({ behavior: 'smooth' }) : $('#stepConf').scrollIntoView({ behavior: 'smooth' });
@@ -2919,7 +3210,7 @@ $('#dlBtn').addEventListener('click', async () => {
     imgs.pie = await pieImage();
     for (const k of Object.keys(imgs)) {
       if (/^sig\d$/.test(k)) imgs[k] = await flatten(imgs[k], '#D4E8FF');
-      else if (/^sig_/.test(k)) imgs[k] = await flatten(imgs[k], '#FFFFFF');
+      else if (/^sig_/.test(k)) { imgs[k] = await flatten(imgs[k], '#FFFFFF'); if (R[k + '_pos']) imgs[k].place = R[k + '_pos']; }
     }
     T.has_layout = !!imgs.layout;
     const ph = []; for (let i = 1; i <= 8; i++) if (imgs['photo' + i]) ph.push(imgs['photo' + i]);

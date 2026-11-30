@@ -432,17 +432,22 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     const mpT = findTable(blocks, t => t.includes('deviation') && t.includes('previous month') && t.includes('report month') && !t.includes('mobilized'));
     out.manpower = {};
     if (mpT) { const tr = mpT.rows.find(r => /^totals/i.test(norm(r[0]))); if (tr) { const v = tr.slice(1).map(num); out.manpower = { planned: v[3], actual: v[4] }; } }
-    const eqT = findTable(blocks, t => t.includes('mobilized') && t.includes('week'));
+    const eqT = findTable(blocks, t => (t.includes('mobilized') || t.includes('equipment')) && (t.includes('week') || t.includes('report month')) && !t.includes('deviation'))
+      || findTable(blocks, t => t.includes('mobilized'));
     out.equipment = {};
     if (eqT) {
-      const tr = eqT.rows.find(r => /^totals/i.test(norm(r[0])));
-      if (tr) {
-        const v = tr.slice(1).map(num).filter(x => x != null);
-        // prev(P,M), w1(P,M) .. w4(P,M), next(P)
-        const wk = [2, 4, 6, 8].filter(i => v[i] != null);
-        const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
-        out.equipment = { planned: avg(wk.map(i => v[i])), actual: avg(wk.map(i => v[i + 1])) };
+      let tr = eqT.rows.find(r => /^totals?/i.test(norm(r[0])));
+      let v;
+      if (tr) v = tr.slice(1).map(num).filter(x => x != null);
+      else {   // no totals row: add the rows up column by column
+        const data = eqT.rows.filter(r => /^\d+$/.test(norm(r[0]))).map(r => r.slice(2).map(num));
+        const n = Math.max(0, ...data.map(r => r.length));
+        v = Array.from({ length: n }, (_, i) => data.reduce((a, r) => a + (r[i] || 0), 0));
       }
+      const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+      if (v.length >= 9) { const wk = [2, 4, 6, 8].filter(i => v[i] != null && v[i + 1] != null); out.equipment = { planned: avg(wk.map(i => v[i])), actual: avg(wk.map(i => v[i + 1])) }; }
+      else if (v.length >= 4) out.equipment = { planned: v[2], actual: v[3] };
+      else if (v.length >= 2) out.equipment = { planned: v[0], actual: v[1] };
     }
     const sub = findTable(blocks, t => t.includes('subcontractor name'));
     out.subcontractors = [];
@@ -619,7 +624,8 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     let m;
     const body = t.slice(t.search(/Due Date/i) > 0 ? t.search(/Due Date/i) : 0);
     while ((m = re.exec(body))) items.push({ resp: m[1], due: m[2] });
-    return { date, ref, subject, items };
+    const next = (t.match(/Next Meeting\s*(\d{2}\/\d{2}\/\d{4})/) || [])[1] || '';
+    return { date, ref, subject, items, next };
   }
 
 
@@ -712,7 +718,16 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     if ((t = find('Ongoing Activities'))) carry.act = rowsAfter(t, 1).map(r => ({ activity: N(r[1]), color: N(r[2]) })).filter(x => x.activity);
     if ((t = find('Issue / Challenge', 'Action Taken'))) carry.issues = rowsAfter(t, 1).map(r => ({ issue: N(r[1]), date: N(r[2]), impact: N(r[3]), action: N(r[4]), support: N(r[5]) })).filter(x => x.issue);
     if ((t = find('Risk Or Issue', 'Owner'))) carry.hser = rowsAfter(t, 1).map(r => ({ risk: N(r[1]), owner: N(r[2]), impact: N(r[3]), action: N(r[4]) })).filter(x => x.risk);
-    if ((t = find('Deliverables', 'Category'))) carry.deliv10 = rowsAfter(t, 1).map(r => ({ cat: N(r[1]), text: (r[0] || '').trim() })).filter(x => x.cat);
+    if ((t = find('Deliverables', 'Category'))) {
+      const h = t.rows[0] ? t.rows[0].map(x => N(x).toLowerCase()) : [];
+      const ci = h.findIndex(x => x.startsWith('category')), di = h.findIndex(x => x.startsWith('deliverables'));
+      const pairs = rowsAfter(t, 1).map(r => ({ cat: N(r[ci >= 0 ? ci : 1]), text: (r[di >= 0 ? di : 0] || '').trim() })).filter(x => x.cat || x.text);
+      carry.deliv10 = mapDeliverables(pairs);
+    }
+    if ((t = find('Month Executed')) || (t = T.find(x => head(x).includes(sq('Executed Works')) && x.rows.some(r => /\(\s*m\s*\)|\bqty\b/i.test(r.join(' ')))))) {
+      const items = t.rows.map(r => N(r[1])).filter(x => x && /[a-z]/i.test(x) && !/^(item|executed|remaining|month|cumulative|total)/i.test(x));
+      if (items.length) profile.works_items = items.join('\n');
+    }
     if ((t = T.find(x => head(x).includes(sq('Risk Identification')) || head(x).includes(sq('Likelihood'))))) {
       carry.risks = t.rows.filter(r => /^\d+$/.test(N(r[0])) && r.length >= 12 && r.slice(2).some(c => N(c))).map(r => ({ code: N(r[1]), title: N(r[2]), desc: N(r[3]), date: N(r[4]), q: N(r[5]), c: N(r[6]), s: N(r[7]), owner: N(r[8]), mit: N(r[9]), aowner: N(r[10]), status: N(r[11]) }));
     }
@@ -1013,7 +1028,53 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     return out;
   }
 
-  const api = { prevSignatures, parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
+
+  // template categories of section 10; free-form rows are matched by keywords
+  const DELIV_CATS = ['Sewage Water Treatment Plant (M3/Day)', 'Water Purification Plant (M3/Day)', 'Pump Station (M3/Day)', 'Operational Tanks (No. Of Tanks, Capacity M3)',
+    'Strategic Tanks (No. Of Tanks, Capacity M3)', 'Water Networks (LM)', 'Sewage Networks (LM)', 'Water Transmission pipeline (LM)', 'Sewage Transmission pipeline (LM)', 'TSE pipeline (LM)'];
+  function delivIndex(t) {
+    t = String(t).toLowerCase();
+    if (/treatment/.test(t)) return 0; if (/purif/.test(t)) return 1; if (/pump/.test(t)) return 2; if (/operational tank/.test(t)) return 3; if (/strategic/.test(t)) return 4;
+    if (/tse/.test(t)) return 9; if (/transmission/.test(t)) return /sew|waste/.test(t) ? 8 : 7;
+    if (/sew|waste/.test(t)) return 6; if (/water/.test(t)) return 5; return 6;
+  }
+  function mapDeliverables(pairs) {
+    const out = DELIV_CATS.map(c => ({ cat: c, text: '' }));
+    for (const p of pairs) {
+      const exact = out.findIndex(o => sq(o.cat) === sq(p.cat));
+      const i = exact >= 0 ? exact : delivIndex(p.cat + ' ' + p.text);
+      const txt = exact >= 0 ? p.text : [p.cat, p.text].filter(Boolean).join('\n');
+      out[i].text = [out[i].text, txt].filter(Boolean).join('\n');
+    }
+    return out;
+  }
+  // PDF old report: section 10 and 11 from the text
+  function prevPdfSections(t) {
+    const flat = t.replace(/\s+/g, ' ');
+    const out = {};
+    // skip table-of-contents hits (dot leaders); take the real section
+    const real = re => [...flat.matchAll(re)].find(m => !/\.{6,}|…{3,}/.test(m[1]));
+    const s10 = real(/Project Deliverables\s*\(Scope\)\s*\.?\s*(.+?)\s*\d{1,2}\s*-\s*Executed\s*&\s*Remaining/gi);
+    if (s10) {
+      let body = s10[1].replace(/S\s*\/\s*N\s+Category\s+Deliverables/i, '').replace(/Deliverables\s+Category\s+S\s*\/\s*N/i, '').trim();
+      body = body.replace(/\s+\d{1,2}$/, '');
+      let prev; do { prev = body; body = body.replace(/(\d)\s(?=\d+\s?mm)/g, '$1'); } while (prev !== body);
+      const bullets = body.split(/\s*[•▪●]\s*/).map(x => x.trim());
+      let cat = bullets.shift() || '';
+      const last = bullets.length ? bullets[bullets.length - 1] : '';
+      const cut = last.search(/\.\s+(?=(?:Construction|Supply|Execution|Installation|Rehabilitation)\b)/);
+      if (!cat && cut > 0) { cat = last.slice(cut + 1).trim(); bullets[bullets.length - 1] = last.slice(0, cut + 1); }
+      out.deliv10 = mapDeliverables([{ cat: cat.replace(/^\d+\s+/, ''), text: bullets.filter(Boolean).map(b => '• ' + b).join('\n') }]);
+    }
+    const s11 = real(/Executed\s*&\s*Remaining Works\s*\.?\s*(.+?)\s*\d{1,2}\s*-\s*(?:Delayed|Delayed &)/gi);
+    if (s11) {
+      const items = [...s11[1].matchAll(/(?:^|\s)\d{1,2}\s+([A-Za-z][^%]*?\(\s*[a-zA-Z0-9.]{1,4}\s*\))\s+[\d,.]+/g)].map(m => m[1].replace(/\s+/g, ' ').trim());
+      if (items.length) out.works_items = items.join('\n');
+    }
+    return out;
+  }
+
+  const api = { prevPdfSections, mapDeliverables, prevSignatures, parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Extract = api;
 })(this);
 
@@ -1059,7 +1120,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   const PROFILE_KEYS = ['proj_name_en', 'proj_name_ar', 'proj_loc_ar', 'business_unit', 'po', 'op_id', 'contract_value', 'value_mod_ex',
     'contractor', 'contractor_pm', 'consultant', 'consultant_pm', 'start', 'end_contract', 'end_mod', 'period_days', 'eot_days',
     'classification', 'scope', 'goal', 'districts', 'works_filter', 'risks_note', 'procurement_note', 'appendix_note', 'sv_threshold',
-    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url', 'payment_url'];
+    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url', 'payment_url', 'works_items', 'attimg_url'];
 
   function statusFromSV(sv, thr) {
     thr = +thr || 10;
@@ -1167,7 +1228,10 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
 
     // ---------------- works (section 11) and production
     const filt = String(R.works_filter || 'pipe diameter').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-    const works = (ctr && ctr.works || []).filter(w => w.total != null && filt.every(f => w.item.toLowerCase().includes(f)));
+    const wanted = String(profile.works_items || '').split('\n').map(x => x.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean);
+    const same = (a, b) => { const A = a.toLowerCase().replace(/\s+/g, ' ').replace(/[()]/g, ''), B = b.replace(/[()]/g, ''); return A === B || A.includes(B) || B.includes(A); };
+    let works = (ctr && ctr.works || []).filter(w => w.total != null && (wanted.length ? wanted.some(x => same(w.item, x)) : filt.every(f => w.item.toLowerCase().includes(f))));
+    if (wanted.length && !works.length) works = (ctr && ctr.works || []).filter(w => w.total != null && filt.every(f => w.item.toLowerCase().includes(f)));
     R.works = works.map(w => ({ item: w.item, month: qty(w.month || 0), cum: qty(w.cum || 0), rem: qty(w.rem), total: qty(w.total) }));
     R._prod = works.reduce((a, w) => a + (w.month || 0), 0);
     R._inst = works.reduce((a, w) => a + (w.cum || 0), 0);
@@ -1222,7 +1286,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     // ---------------- HILL tasks from meetings
     R.tasks = (ctr && ctr.meetings || []).map(m => ({ item: /weekly/i.test(m.subject) ? 'Weekly progress meeting' : m.subject, date: dMonY(X.parseDate(m.date)), impact: 'Progress and recovery follow-up' }));
     if (cutoff && (ctr || (ex && ex.tours && ex.tours.length))) R.tasks.push({ item: 'Site visits', date: MON[cutoff.getMonth()] + '-' + cutoff.getFullYear(), impact: 'Attached as appendix 01' });
-    R.comms = [];
+    R.comms = (ex && ex.comms) ? ex.comms.slice() : [];
 
     // ---------------- WIR
     const w = ex && ex.wir;
@@ -1241,7 +1305,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       const D = d => d ? dMonY(d) : '—';
       R.ncr_ti = v.issued; R.ncr_tc = v.closed; R.ncr_to = v.open;
       const rows = [{ desc: 'Cumulative quality NCRs to ' + dMonY(cutoff), issued: v.issued, closed: v.closed, open: v.open, idate: '—', cdate: '—' }];
-      if (v === ncrSys) {
+      if (false) {
         const seen = new Set();
         for (const x of sysN.monthList.concat(sysN.openList)) {
           const key = x.no + '|' + x.desc; if (seen.has(key)) continue; seen.add(key);
@@ -1396,7 +1460,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     const empty = v => v == null || v === '' || (Array.isArray(v) && (!v.length || v.every(r => !Object.values(r || {}).some(x => String(x == null ? '' : x).trim()))));
     const fresh = {
       ctr: !!ctr, invoices: !!ex.invoices, dash: !!(ex.dash && ex.dash.length) || !!(R.dash && R.dash.length), wir: !!ex.wir, ncr: !!ex.ncr || !!(ctr && ctr.ncr && ctr.ncr.open && ctr.ncr.open.cum != null),
-      subm: !!ex.submittals || !!(ctr && ctr.shopDrawings && ctr.shopDrawings.length), tours: !!(ex.tours && ex.tours.length), res: !!(ctr && ctr.manpower && ctr.manpower.planned != null)
+      subm: !!ex.submittals || !!(ctr && ctr.shopDrawings && ctr.shopDrawings.length), tours: !!(ex.tours && ex.tours.length), res: !!(ctr && ctr.manpower && ctr.manpower.planned != null), eq: !!(ctr && ctr.equipment && ctr.equipment.planned != null), comms: !!(ex.comms && ex.comms.length), works: !!(R.works && R.works.length)
     };
     const take = (keys, isFresh) => { for (const k of keys) if (V[k] != null && V[k] !== '' && (!isFresh || empty(R[k]))) R[k] = V[k]; };
     // project data that only changes with the contractor report
@@ -1408,13 +1472,14 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     take(['inv_sub_amt', 'inv_sub_pct', 'inv_sub_cmt'], fresh.ctr || fresh.invoices);
     take(['inv_app_amt', 'inv_app_pct', 'inv_app_cmt'], man && man.inv_app != null);
     take([1, 2, 3, 4, 5, 6].flatMap(i => ['cf' + i + '_amt', 'cf' + i + '_pct', 'cf' + i + '_cmt']), fresh.dash);
-    take(['mp_mp', 'mp_ma', 'mp_mv', 'mp_cp', 'mp_ca', 'mp_cv', 'eq_mp', 'eq_ma', 'eq_mv', 'eq_cp', 'eq_ca', 'eq_cv'], fresh.res);
+    take(['mp_mp', 'mp_ma', 'mp_mv', 'mp_cp', 'mp_ca', 'mp_cv'], fresh.res);
+    take(['eq_mp', 'eq_ma', 'eq_mv', 'eq_cp', 'eq_ca', 'eq_cv'], fresh.eq);
     take(['wir_t', 'wir_tp', 'wir_a', 'wir_ap', 'wir_b', 'wir_bp', 'wir_c', 'wir_cp', 'wir_d', 'wir_dp', 'wir_o', 'wir_op', 'wir_x', 'wir_xp'], fresh.wir);
     take(['ncr_ti', 'ncr_tc', 'ncr_to'], fresh.ncr);
     take(['ic_desc', 'ic_action', 'ic_support', 'ic_rec'], true);
     const list = (k, isFresh) => { if (!empty(L[k]) && (!isFresh || empty(R[k]))) R[k] = JSON.parse(JSON.stringify(L[k])); };
     list('exrows', fresh.ctr); list('subm', fresh.subm); list('tasks', fresh.ctr || fresh.tours);
-    list('comms', false); list('ncr', fresh.ncr); list('tours', fresh.tours); list('ms', fresh.ctr);
+    list('comms', fresh.comms); list('works', fresh.works); list('ncr', fresh.ncr); list('tours', fresh.tours); list('ms', fresh.ctr);
     if (!fresh.wir && R._wirPie == null && V.wir_t) {
       const t = +String(V.wir_t).replace(/[^\d.]/g, '') || 0, g = k => +String(V['wir_' + k] || 0).replace(/[^\d.]/g, '') || 0;
       if (t) R._wirPie = { cats: ['A - Approved', 'B - Approved As Noted', 'C - Re-Submit With Revision', 'D - Rejected', 'Under Review (Open)', 'Cancel'], series: [['a', 'b', 'c', 'd', 'o', 'x'].map(k => g(k) / t)] };
@@ -1478,12 +1543,13 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       T[k] = on; T[k + '_name'] = a.name; T[k + '_pos'] = a.pos;
       if (on) { n++; T[k + '_n'] = n; const same = prevOrg === a.org; T[k + '_org'] = same ? '' : a.org; T[k + '_vm'] = same ? 'continue' : 'restart'; prevOrg = a.org; }
     });
+    T.has_attimg = !!R._attimg; T.tbl_att = !R._attimg;
     const st = String(R.status || '').toLowerCase();
     T.st_ontrack = /on ?schedule|on ?track|ahead/.test(st); T.st_delayed = /delay|behind/.test(st); T.st_troubled = /troubl|critical/.test(st);
     if (!T.st_ontrack && !T.st_delayed && !T.st_troubled) T.st_ontrack = T.st_delayed = T.st_troubled = true;
     (R.deliv10 || []).forEach((d, i) => { T['d' + (i + 1)] = d.text; });
     (R.exrows || []).forEach((e, i) => { T['ex' + (i + 1) + '_p'] = e.p; T['ex' + (i + 1) + '_c'] = e.c; T['ex' + (i + 1) + '_r'] = e.r; });
-    for (const k of ['risks', 'act', 'tours', 'mom']) T[k] = R[k] || [];
+    for (const k of ['risks', 'act', 'tours', 'mom', 'works']) T[k] = R[k] || [];
     return T;
   }
 
@@ -1553,7 +1619,9 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     while ((m = re.exec(xml))) {
       const on = !!data[m[1]];
       if (on) { xml = xml.slice(0, m.index) + xml.slice(m.index + m[0].length); continue; }
-      const span = inRow(xml, m.index) || enclosing(xml, m.index, 'w:p', '</w:p>');
+      let span;
+      if (/^tbl_/.test(m[1])) { const a = xml.lastIndexOf('<w:tbl>', m.index); const b = xml.indexOf('</w:tbl>', m.index); span = [a, b + '</w:tbl>'.length]; }
+      else span = inRow(xml, m.index) || enclosing(xml, m.index, 'w:p', '</w:p>');
       xml = xml.slice(0, span[0]) + xml.slice(span[1]);
     }
     return xml;
@@ -1887,7 +1955,7 @@ const SECTIONS = [
   { t: '17- PMM Compliance', src: 'الشهر اللي فات', list: 'pmm' },
   { t: '18.1 HILL Team Tasks & Actions', src: 'الاجتماعات + الجولات', list: 'tasks' },
   { t: '18.2 Communications', src: 'إيميلات وخطابات الشهر (منك)', list: 'comms', hint: 'اكتب خطابات وإيميلات الشهر هنا، أو ابعتهالي وأنا أضيفها.' },
-  { t: '19.1 Attendees', src: 'الشهر اللي فات', list: 'att', hint: 'كل شخص بتوقيعه. لو اتغيّر حد اكتب الاسم الجديد وارفع توقيعه.' },
+  { t: '19.1 Attendees', src: 'الشهر اللي فات', list: 'att', imgs: ['attimg'], hint: 'كل شخص بتوقيعه. لو اتغيّر حد اكتب الاسم الجديد وارفع توقيعه.' },
   { t: '19.2 Progress Tracking', src: 'خريطة + أنشطة + جولاتك', imgs: ['progmap'], list: 'act', f: [['progress_text', 'Paragraph', 'ta']], extraLists: ['tours'], toursAI: true },
   { t: '19.3 Work Inspection Requests (WIR)', src: 'سجل WIR من السيستم', f: [['wir_t', 'Total'], ['wir_a', 'A - Approved'], ['wir_b', 'B - Approved as noted'], ['wir_c', 'C - Re-submit'], ['wir_d', 'D - Rejected'], ['wir_o', 'Under Review (Open)'], ['wir_x', 'Cancel']] },
   { t: '19.4 Status of NCR’s', src: 'سجل NCR من السيستم / تقرير المقاول', list: 'ncr', f: [['ncr_ti', 'Total issued'], ['ncr_tc', 'Total closed'], ['ncr_to', 'Total open']] },
@@ -1900,8 +1968,8 @@ const SECTIONS = [
   { t: '21- Site Photos', src: 'صور تقرير المقاول', photos: true },
   { t: 'Project settings', ar: 'إعدادات المشروع', src: 'بتتحفظ مع المشروع', f: [['map_link', 'لينك خريطة المشروع (Google My Maps)'], ['ex_cat', 'رقم فئة المشروع في قسم 10/11 (7 = Sewage Networks)'], ['works_filter', 'فلتر بنود الكميات (كلمات في اسم البند)'], ['sv_threshold', 'حد الانحراف لحالة On Schedule (%)'], ['risks_note', 'Note (optional)'], ['appendix_note', 'Note after photos (optional)', 'ta']], list: 'res_base' }
 ];
-const SLOT_LABEL = { payment: 'صورة المستخلصات (5.1)', dashview: 'صورة الداشبورد (للقراءة بس)', layout: 'General Layout (خريطة)', manpower: 'Manpower histogram', equipment: 'Equipment histogram', sig_nwc: 'توقيع NWC (الغلاف)', sig_hill: 'توقيع HILL (الغلاف)', progmap: 'خريطة الأعمال الجارية', procurement: 'سجل المشتريات' };
-const PERSIST = { layout: 'layout_url', progmap: 'progmap_url', sig_nwc: 'sig_nwc_url', sig_hill: 'sig_hill_url', payment: 'payment_url' };
+const SLOT_LABEL = { attimg: 'صورة جدول الحضور (بدل الجدول)', payment: 'صورة المستخلصات (5.1)', dashview: 'صورة الداشبورد (للقراءة بس)', layout: 'General Layout (خريطة)', manpower: 'Manpower histogram', equipment: 'Equipment histogram', sig_nwc: 'توقيع NWC (الغلاف)', sig_hill: 'توقيع HILL (الغلاف)', progmap: 'خريطة الأعمال الجارية', procurement: 'سجل المشتريات' };
+const PERSIST = { layout: 'layout_url', progmap: 'progmap_url', sig_nwc: 'sig_nwc_url', sig_hill: 'sig_hill_url', payment: 'payment_url', attimg: 'attimg_url' };
 
 // ------------------------------------------------------------ boot / projects
 async function boot() {
@@ -2049,6 +2117,7 @@ const USLOTS = [
   { k: 'ncr', t: 'سجل NCR (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true, hint: 'لو مش مرفوع، الأرقام بتتاخد من تقرير المقاول' },
   { k: 'jawlah', t: 'جولات Jawlah', acc: '.pdf', ty: 'PDF — ملف أو أكتر' },
   { k: 'dashboard', t: 'صورة داشبورد Cash Flow', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true },
+  { k: 'mom', t: 'محاضر الاجتماعات (MOM)', acc: '.pdf', ty: 'PDF — ملف أو أكتر', hint: 'كل محضر بيتحط سطر في جدول Communications (18.2)' },
   { k: 'payment', t: 'صورة المستخلصات (قسم 5.1)', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true, hint: 'بتتحط في 5.1 زي التقرير السابق، وبتتحفظ للشهر الجاي' },
   { k: 'kmz', t: 'خريطة المشروع (KMZ)', acc: '.kmz,.kml', ty: 'KMZ / KML', one: true, hint: 'منه بتترسم خريطة General Layout وخريطة الأعمال الجارية وجدول Ongoing Activities' },
   { k: 'layout', t: 'صورة General Layout (بديل)', acc: 'image/png,image/jpeg,image/webp', ty: 'صورة', one: true, hint: 'مش محتاجها لو رفعت KMZ — بتستبدل الخريطة المرسومة' },
@@ -2098,6 +2167,7 @@ async function addToSlot(sl, list) {
       const d = await detect(f);
       if (['invoices', 'wir', 'submittals', 'mir', 'ncr'].includes(sl.k) && d !== sl.k) warn = d === 'unknown' ? 'الملف ده مش شكله ' + sl.t : 'الملف ده شكله ' + (KIND_NAME[d] || d) + '، مش ' + sl.t;
       if (sl.k === 'jawlah' && d !== 'jawlah') warn = 'مش لاقي فيه أرقام جولات (DV…)';
+      if (sl.k === 'mom' && d !== 'mom') warn = 'الملف ده مش شكله محضر اجتماع (Minutes of Meeting)';
       if (sl.k === 'kmz' && d !== 'kmz') warn = 'الملف ده مش خريطة KMZ/KML. من Google My Maps: ⋮ ← Export to KML/KMZ.';
       if ((sl.k === 'contractor' || sl.k === 'prev') && !['docx', 'contractor-pdf', 'mom', 'jawlah'].includes(d)) warn = 'الملف ده مش تقرير Word/PDF.';
       if (['dashboard', 'payment', 'layout', 'progmap', 'procurement', 'photo'].includes(sl.k) && d !== 'image') warn = 'الخانة دي للصور بس.';
@@ -2231,6 +2301,73 @@ Return ONLY JSON: {"date":"DD/MM/YYYY","items":[{"item":"the directive translate
   } catch (e) { msgEl.className = 'msg err'; msgEl.textContent = e.message || 'Claude ما قدرش يقرأ المحاضر.'; }
   renderSections();
 }
+const RISK_PROMPT = `These pages are a project risk register (Arabic, NWC "خطة إدارة المخاطر"). Return ONLY a JSON array, one object per risk, translated to concise English:
+[{"code":"risk number","title":"short risk title","desc":"risk description / cause","date":"date identified DD-MM-YYYY","q":"quality impact grade","c":"cost impact grade","s":"time/schedule impact grade","owner":"risk owner / department","mit":"response plan / mitigation","aowner":"action owner (person)","status":"risk status"}]`;
+// attendees in last month's PDF: either one picture of the whole table, or text rows with a signature picture per row
+async function pdfAttendees(doc, pages) {
+  // skip the table of contents (dot leaders / 'Contents'); prefer the last real 'Attendees' page
+  const real = pages.map((t, i) => ({ t, i })).filter(o => /Attendees/i.test(o.t) && !/Table of Contents|\.{6,}|…{3,}/i.test(o.t));
+  const pick = real.filter(o => /Signature|Org\.|Position/i.test(o.t)).pop() || real.pop();
+  const pi = pick ? pick.i : -1;
+  if (pi < 0) return null;
+  const page = await doc.getPage(pi + 1);
+  const vp = page.getViewport({ scale: 3 });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const tc = await page.getTextContent();
+  const items = tc.items.map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5] }));
+  const top = (items.find(it => /Attendees/i.test(it.s)) || {}).y;
+  if (top == null) return null;
+  const nextH = items.filter(it => it.y < top - 5 && /Progress Tracking|^\s*19\.2|^\s*18\.2/i.test(it.s)).sort((a, b) => b.y - a.y)[0];
+  const bottom = nextH ? nextH.y : 0;
+  const pw = page.view[2];
+  // images and where they are drawn
+  const ops = await page.getOperatorList(); const O = pdfjsLib.OPS; const U = pdfjsLib.Util;
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack = [], imgs = [];
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], a = ops.argsArray[i];
+    if (fn === O.save) stack.push(ctm.slice()); else if (fn === O.restore) ctm = stack.pop() || ctm;
+    else if (fn === O.transform) ctm = U.transform(ctm, a);
+    else if (fn === O.paintImageXObject || fn === O.paintInlineImageXObject || fn === O.paintImageMaskXObject) {
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(p => U.applyTransform(p, ctm));
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      imgs.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+    }
+  }
+  const inBand = imgs.filter(m => m.y1 <= top + 2 && m.y0 >= bottom - 2 && (m.x1 - m.x0) > 8);
+  const crop = async m => {
+    const r = vp.convertToViewportRectangle([m.x0, m.y0, m.x1, m.y1]);
+    const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]), w = Math.abs(r[2] - r[0]), h = Math.abs(r[3] - r[1]);
+    const o = document.createElement('canvas'); o.width = Math.max(1, Math.round(w)); o.height = Math.max(1, Math.round(h));
+    o.getContext('2d').drawImage(c, x, y, w, h, 0, 0, o.width, o.height);
+    const blob = await new Promise(res => o.toBlob(res, 'image/png'));
+    return imgFromBytes(new Uint8Array(await blob.arrayBuffer()), 'png');
+  };
+  const big = inBand.filter(m => (m.x1 - m.x0) > pw * 0.4).sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0];
+  if (big) return { table: await crop(big), rows: [] };
+  // text table: columns from the header words
+  const hx = k => (items.find(it => it.y < top && it.y > bottom && new RegExp('^\\s*' + k, 'i').test(it.s)) || {}).x;
+  const cx = { org: hx('Org'), name: hx('Name'), pos: hx('Position'), sig: hx('Signature') };
+  if (cx.name == null) return { table: null, rows: [] };
+  const hy = (items.find(it => /^\s*Name\s*$/i.test(it.s) && it.y < top) || {}).y;
+  const lines = new Map();
+  for (const it of items) { if (!it.s.trim() || it.y >= (hy || top) - 2 || it.y <= bottom + 2) continue; const k = Math.round(it.y / 4); (lines.get(k) || lines.set(k, []).get(k)).push(it); }
+  const col = x => { let best = null, d = 1e9; for (const [k, v] of Object.entries(cx)) if (v != null && x >= v - 25 && Math.abs(x - v) < d) { d = Math.abs(x - v); best = k; } return best; };
+  const rows = []; let org = '';
+  for (const [, its] of [...lines.entries()].sort((a, b) => b[0] - a[0])) {
+    const r = { org: '', name: '', pos: '', y: its[0].y };
+    for (const it of its.sort((a, b) => a.x - b.x)) { const k = col(it.x); if (k && k !== 'sig') r[k] = (r[k] + ' ' + it.s).trim(); }
+    if (r.org) org = r.org; r.org = org;
+    if (r.name && !/^\d+$/.test(r.name)) rows.push(r);
+  }
+  const sigs = inBand.filter(m => cx.sig != null && m.x0 >= cx.sig - 40).sort((a, b) => b.y1 - a.y1);
+  for (const m of sigs) {
+    const mid = (m.y0 + m.y1) / 2; let best = null, d = 1e9;
+    for (const r of rows) if (Math.abs(r.y - mid) < d) { d = Math.abs(r.y - mid); best = r; }
+    if (best && !best.sig && d < 40) best.sig = await crop(m);
+  }
+  return { table: null, rows };
+}
 async function pdfCoverSignatures(doc) {
   const pg = await doc.getPage(1); const sc = 3; const vp = pg.getViewport({ scale: sc });
   const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
@@ -2343,6 +2480,11 @@ async function build() {
         const real = await sniff(f.file);
         ex.kmz = await Extract.parseKmz(JSZip, new Uint8Array(await f.file.arrayBuffer()), real !== 'zip');
       });
+      if (f.kind === 'mom') await tryFile(f, 'محضر الاجتماع', async () => {
+        const m = Extract.parseMom((await pdfPages(f.file)).pages);
+        const d = Extract.parseDate(m.date);
+        ex.comms = (ex.comms || []).concat([{ letter: m.ref || f.file.name.replace(/\.pdf$/i, ''), desc: (m.subject || 'Meeting') + (d ? ' — ' + F.dMonY(d) : '') + (m.items.length ? ' — ' + m.items.length + ' actions to the contractor' : ''), owner: 'All parties', cmt: m.next ? 'Next meeting ' + m.next : '' }]);
+      });
       if (f.kind === 'jawlah') await tryFile(f, 'جولات Jawlah', async () => {
         const { pages } = await pdfPages(f.file);
         const t = Extract.parseJawlah(pages).map(x => Object.assign(x, { _file: f.file.name }));
@@ -2382,6 +2524,28 @@ async function build() {
         pr = { profile: {}, carry: {} };
         for (const k of ['po', 'op_id', 'contractor', 'contractor_pm', 'consultant', 'consultant_pm', 'start', 'end_contract', 'end_mod', 'period_days', 'eot_days', 'classification']) if (pp.values[k]) pr.profile[k] = pp.values[k];
         if (pp.lists.sched) pr.carry.sched = pp.lists.sched;
+        const sec = Extract.prevPdfSections(pp.text);
+        if (sec.deliv10) pr.carry.deliv10 = sec.deliv10;
+        if (sec.works_items) pr.profile.works_items = sec.works_items;
+        const pdoc = (await pdfPages(prevF.file)).doc;
+        ex._prevAtt = await tryFile(prevF, 'جدول الحضور في تقريرك القديم', async () => pdfAttendees(pdoc, (await pdfPages(prevF.file)).pages));
+        if (ex._prevAtt && ex._prevAtt.rows.length) {
+          const order = ['NWC', 'NWC', 'HILL', 'HILL', 'Consultant', 'Consultant', 'Contractor', 'Contractor'];
+          const att = order.map(o => ({ org: o, name: '', pos: '', sig_url: '' }));
+          for (const a of ex._prevAtt.rows) { const i = att.findIndex((x, n) => !x.name && order[n].toLowerCase() === String(a.org || '').toLowerCase()); if (i >= 0) { att[i].name = a.name; att[i].pos = a.pos; a._slot = i; } }
+          if (att.some(a => a.name)) pr.carry.att = att;
+        }
+        if (sample) {
+          const riskPages = pp.text.split('\f').length > 1 ? [] : (await pdfPages(prevF.file)).pages.map((t, i) => /IM\d/.test(t) && /S\d{1,2}/.test(t) ? i : -1).filter(i => i >= 0).slice(0, 6);
+          if (riskPages.length) {
+            say('Claude بيقرأ سجل المخاطر المرفق في تقريرك القديم…');
+            const rk = await tryFile(prevF, 'سجل المخاطر في تقريرك القديم', async () => {
+              const imgs = []; for (const n of riskPages) imgs.push(await pageImage(pdoc, n));
+              const out = await claudeJson(RISK_PROMPT, imgs); if (!Array.isArray(out) || !out.length) throw new Error('ما لقيتش مخاطر'); return out;
+            });
+            if (rk) pr.carry.risks = rk;
+          }
+        }
         if (sample) {
           say('Claude بيقرأ جداول تقريرك القديم (PDF)…');
           const more = await tryFile(prevF, 'جداول تقريرك القديم (Claude)', () => claudePrevTables(pp.text));
@@ -2403,8 +2567,7 @@ async function build() {
         say('Claude بيقرأ سجل المخاطر…');
         const pdf = await pdfPages(riskF.file); const imgs = [];
         for (let n = 0; n < Math.min(pdf.pages.length, 6); n++) imgs.push(await pageImage(pdf.doc, n));
-        const out = await claudeJson(`These pages are a project risk register (Arabic, NWC "خطة إدارة المخاطر"). Return ONLY a JSON array, one object per risk, translated to concise English:
-[{"code":"risk number","title":"short risk title","desc":"risk description / cause","date":"date identified DD-MM-YYYY","q":"quality impact grade","c":"cost impact grade","s":"time/schedule impact grade","owner":"risk owner / department","mit":"response plan / mitigation","aowner":"action owner (person)","status":"risk status"}]`, imgs);
+        const out = await claudeJson(RISK_PROMPT, imgs);
         if (!Array.isArray(out) || !out.length) throw new Error('Claude ما لقاش مخاطر في الملف');
         return out;
       });
@@ -2454,7 +2617,11 @@ async function build() {
           const i = (R.att || []).findIndex(x => x.name && x.name.trim().toLowerCase() === a.name.trim().toLowerCase());
           if (i >= 0) { IMG['sig' + (i + 1)] = a.im; const u = await persistImage(a.im); if (u) R.att[i].sig_url = u; }
         }
-        ex._sigs = (sig.cover.nwc ? 1 : 0) + (sig.cover.hill ? 1 : 0) + sig.att.length;
+        if (ex._prevAtt) {
+          if (ex._prevAtt.table) { IMG.attimg = ex._prevAtt.table; const u = await persistImage(ex._prevAtt.table); if (u) R.attimg_url = u; }
+          for (const a of ex._prevAtt.rows) if (a.sig && a._slot != null) { IMG['sig' + (a._slot + 1)] = a.sig; const u = await persistImage(a.sig); if (u && R.att[a._slot]) R.att[a._slot].sig_url = u; sig.att.push(a); }
+        }
+        ex._sigs = (sig.cover.nwc ? 1 : 0) + (sig.cover.hill ? 1 : 0) + sig.att.length + (ex._prevAtt && ex._prevAtt.table ? 1 : 0);
       } catch (e) { console.error(e); problems.push('توقيعات تقريرك القديم: ' + (e.message || e)); }
     }
     if (dashFile) { const dv = await imgFromFile(dashFile.file); if (dv) IMG.dashview = dv; }
@@ -2475,6 +2642,7 @@ async function build() {
     if (ex.tours) bits.push(ex.tours.length + ' جولة Jawlah');
     if (ex._prev) bits.push('تقريرك القديم (' + ex._prev + ' جدول)');
     if (ex._risk) bits.push('سجل المخاطر (' + ex._risk + ' خطر)');
+    if (ex.comms) bits.push(ex.comms.length + ' محضر اجتماع');
     if (ex._sigs) bits.push(ex._sigs + ' توقيع من تقريرك القديم');
     if (ex.kmz) bits.push('خريطة المشروع (' + ex.kmz.ongoing.length + ' مواقع شغالة)');
     if (ex.dash && ex.dash.length) bits.push('جدول الداشبورد (' + ex.dash.length + ' شهر)');
@@ -2745,6 +2913,7 @@ function chartsFor() {
 $('#dlBtn').addEventListener('click', async () => {
   const m = $('#dlMsg'); m.className = 'msg'; m.textContent = ''; m.append(el('span', { class: 'spin' }), ' بجهّز ملف Word…');
   try {
+    R._attimg = !!IMG.attimg;
     const T = Compose.tokens(R);
     const imgs = Object.assign({}, IMG); delete imgs.dashview;
     imgs.pie = await pieImage();

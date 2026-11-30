@@ -1138,7 +1138,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   const PROFILE_KEYS = ['proj_name_en', 'proj_name_ar', 'proj_loc_ar', 'business_unit', 'po', 'op_id', 'contract_value', 'value_mod_ex',
     'contractor', 'contractor_pm', 'consultant', 'consultant_pm', 'start', 'end_contract', 'end_mod', 'period_days', 'eot_days',
     'classification', 'scope', 'goal', 'districts', 'works_filter', 'risks_note', 'procurement_note', 'appendix_note', 'sv_threshold',
-    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url', 'payment_url', 'works_items', 'attimg_url', 'sig_nwc_pos', 'sig_hill_pos'];
+    'map_link', 'ex_cat', 'sig_nwc_url', 'sig_hill_url', 'layout_url', 'progmap_url', 'payment_url', 'works_items', 'attimg_url', 'sig_nwc_pos', 'sig_hill_pos', 'proj_title'];
 
   function statusFromSV(sv, thr) {
     thr = +thr || 10;
@@ -2304,7 +2304,7 @@ $('#npCreate').addEventListener('click', async () => {
   if (!po) { $('#npPo').focus(); return; }
   const id = po.replace(/[^A-Za-z0-9_\-.]/g, '_');
   const scope = $('#npTeam') && $('#npTeam').checked && !window.STANDALONE ? 'team' : 'me';
-  const doc = { name: name || po, profile: { po, proj_name_en: name }, carry: {}, history: { progress: [], trir: [], dash: [], res: [] }, lastMonth: '' };
+  const doc = { name: name || po, profile: { po, proj_name_en: name, proj_title: name }, carry: {}, history: { progress: [], trir: [], dash: [], res: [] }, lastMonth: '' };
   $('#newProjBox').hidden = true;
   if (db) {
     try { await db.doc(where(scope) + '/' + id).set(doc); } catch (e) { $('#buildMsg').textContent = 'ما اتحفظش: ' + (e.message || e.code) + (scope === 'team' ? ' — محتاج صلاحية "استخدام" على التطبيق عشان تحفظ في مشاريع الفريق.' : ''); }
@@ -2532,6 +2532,11 @@ async function claudeJson(prompt, images) {
 }
 const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) return res(); const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('ما قدرتش أحمّل قارئ الصور — اتأكد إن النت شغال')); document.head.appendChild(sc); }); }
+function userTitle() {
+  const pf = (P && P.profile) || {};
+  if (String(pf.proj_title || '').trim()) return pf.proj_title.trim();
+  return P && P.name && P.name !== pf.po && P.name !== P._id ? String(P.name).trim() : '';
+}
 async function ocrDashboard(file) {
   await loadScript(TESS_URL);
   const url = URL.createObjectURL(file);
@@ -2930,6 +2935,7 @@ async function build() {
       ex._prev = Object.keys(pr.carry).length + (prevVals ? Object.keys(prevVals.lists || {}).length : 0) || (prevVals ? 1 : 0);
     }
     R = Compose.compose(prof, carry, P.history, CTR, ex, man, prevVals);
+    if (userTitle()) R.proj_name_en = userTitle();
     R._ex = ex; R._prev = prevVals;
     R.hist6 = Compose.chartData(R).progress.map(p => ({ m: p.m, label: p.label, planned: p.planned, actual: p.actual }));
     // images
@@ -3200,6 +3206,7 @@ function recompute() {
   const ex = Object.assign({}, R._ex, { dash: R.dash, tours: R.tours, mom: R.mom });
   const prevChosen = chosen;
   const R2 = Compose.compose(prof, carry, hist, CTR, ex, { inv_app: numIn($('#mInvApp').value), cutoff: F.dmy(R._cutoff) }, R._prev);
+  if (String(R.proj_name_en || '').trim()) R2.proj_name_en = R.proj_name_en;
   R2._ex = R._ex; R2.hist6 = Compose.chartData(R2).progress.map(p => ({ m: p.m, label: p.label, planned: p.planned, actual: p.actual }));
   for (const c of R2.conflicts) { const i = prevChosen[c.id]; if (i != null && c.options[i]) c.apply(c.options[i].value, R2); }
   R = R2; Compose.finalize(R); Object.assign(R, keep);
@@ -3309,7 +3316,8 @@ async function saveProject(cd) {
   const T = Compose.tokens(R), lastVals = {}, lastLists = {};
   for (const [k, v] of Object.entries(T)) { if (Array.isArray(v)) lastLists[k] = v; else if (typeof v !== 'object' && typeof v !== 'boolean') lastVals[k] = v; }
   lastVals._report_no = R.report_no; lastVals.analysis = R.analysis; lastVals.progress_text = R.progress_text;
-  const doc = { name: prof.proj_name_en || P.name || P._id, profile: prof, carry, history: hist, lastMonth: R._month || P.lastMonth || '', updatedAt: new Date().toISOString(),
+  if (String(R.proj_name_en || '').trim()) prof.proj_title = R.proj_name_en.trim();
+  const doc = { name: P.name || prof.proj_name_en || P._id, profile: prof, carry, history: hist, lastMonth: R._month || P.lastMonth || '', updatedAt: new Date().toISOString(),
     last: { values: lastVals, lists: lastLists, history: { progress: hist.progress, trir: hist.trir } } };
   try {
     await db.doc(where(P._scope) + '/' + P._id).set(JSON.parse(JSON.stringify(doc)));

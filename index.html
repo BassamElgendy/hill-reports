@@ -506,6 +506,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     if (h.includes('submittal type')) return 'submittals';
     if (h.includes('invoice no')) return 'invoices';
     if (h.includes('mir no')) return 'mir';
+    if (/risk\s*(code|no|desc|title|owner)|رقم الخطر|وصف الخطر|حالة الخطر/i.test(h)) return 'risk';
     if (h.includes('ncr') || h.includes('non conformance') || h.includes('non-conformance') || h.includes('nonconformity')) return 'ncr';
     return 'unknown';
   }
@@ -859,7 +860,89 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     return { values: val, lists, history: hist };
   }
 
-  const api = { parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
+
+  // previous HILL report as PDF (text from pdf.js): numbers and the 6-month table
+  function parsePrevPdf(pages) {
+    let t = pages.join('\n').replace(/[‎‏]/g, '');
+    t = t.replace(/(\d{1,2})\s*-\s*(\d{1,2})\s*-\s*(\d{4})/g, '$1-$2-$3').replace(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/g, '$1/$2/$3').replace(/(\d)\s+%/g, '$1%').replace(/%(\d)/g, '% $1').replace(/0\s(\d{9})/g, '0$1');
+    const flat = t.replace(/\s+/g, ' ');
+    const values = {}, lists = {}, history = { progress: [], trir: [] };
+    const labels = [['P.O Number', 'po'], ['Operational ID', 'op_id'], ['Project Value with VAT', 'value_vat'], ['Modified Project Value', 'value_mod'], ['Contractor Name', 'contractor'],
+      ['Project Manager Name / Tel.', 'contractor_pm'], ['Consultant Name', 'consultant'], ['Consultant Project Manager Name / Tel.', 'consultant_pm'], ['Project Start Date', 'start'],
+      ['Project End Date (Contractual)', 'end_contract'], ['Project End Date (Modified)', 'end_mod'], ['Project Period (Days)', 'period_days'], ['Extension of time (Days)', 'eot_days'],
+      ['Project Classification', 'classification'], ['Project Status', 'status'], ['Time passed (%)', 'time_passed'], ['Planned progress (%)', 'planned'], ['Actual progress (%)', 'actual'],
+      ['Suspended works (%)', 'suspended'], ['Suspension Date', 'suspension_date'], ['Resumption Date', 'resumption_date'], ['Expected Finish Date', 'expected_finish'], ['Partial Hanover Date', 'partial_handover']];
+    const sqz = x => x.replace(/\s+/g, '');
+    const fs = sqz(flat);
+    const pos = labels.map(([l, k]) => { let from = 0, i; const L = sqz(l); i = fs.indexOf(L, from); return { k, L, i }; });
+    // map squeezed index back to the flat string
+    const map = []; for (let i = 0; i < flat.length; i++) if (!/\s/.test(flat[i])) map.push(i);
+    const found = pos.filter(x => x.i >= 0).sort((a, b) => a.i - b.i);
+    found.forEach((x, n) => {
+      const st = map[x.i + x.L.length - 1] + 1;
+      const nx = found[n + 1] ? map[found[n + 1].i] : Math.min(flat.length, st + 120);
+      let v = flat.slice(st, nx).trim();
+      if (x.k === 'partial_handover') v = v.split(/\s(?:\d+\s*-|OVERALL|2\s*-)/)[0].trim();
+      if (x.k === 'contractor_pm' && /Consultant/.test(v)) v = v.split('Consultant')[0].trim();
+      values[x.k] = v.replace(/\s*-\s*/g, m => m.includes(' ') && /[A-Za-z]-|-[A-Za-z]/.test(m) ? '-' : m).replace(/Al - /g, 'Al-');
+    });
+    const num = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{5,}(?:\\.\\d+)?)', pct = '(\\d+(?:\\.\\d+)?%)?';
+    const grab = (re, keys) => { const m = flat.match(re); if (m) keys.forEach((k, i) => { if (k && m[i + 1]) values[k] = m[i + 1]; }); };
+    grab(new RegExp('Advance Payment\\s+' + num + '\\s*' + pct), ['adv_amt', 'adv_pct']);
+    grab(new RegExp('Actual progress\\s+' + num + '\\s+' + '(\\d+(?:\\.\\d+)?%)'), ['act_amt', 'act_pct']);
+    grab(new RegExp('Invoices Submitted\\s+' + num + '\\s*' + pct), ['inv_sub_amt', 'inv_sub_pct']);
+    grab(new RegExp('Invoices Approved\\s+' + num + '\\s*' + pct), ['inv_app_amt', 'inv_app_pct']);
+    grab(new RegExp('Approved Amount (?:for|till)\\s*(?:\\d{2,4}\\s*\\d{0,2}\\s+)?' + num + '\\s*' + pct), ['cf1_amt', 'cf1_pct']);
+    grab(new RegExp('(?:Total Amount Delivered|Approved invoices to\\s+[A-Za-z]+\\.?)\\s+' + num + '\\s*' + pct), ['cf2_amt', 'cf2_pct']);
+    grab(new RegExp('Total Amount Remaining\\s+' + num + '\\s*' + pct), ['cf3_amt', 'cf3_pct']);
+    let k = 4; for (const m of flat.matchAll(new RegExp('Expected Amount for\\s+[A-Za-z]+\\s*\\.?\\s+' + num + '\\s*' + pct, 'g'))) { if (k > 6) break; values['cf' + k + '_amt'] = m[1]; if (m[2]) values['cf' + k + '_pct'] = m[2]; k++; }
+    for (const [lab, pre] of [['MANPOWER', 'mp'], ['EQUIPMENT', 'eq'], ['Equipment', 'eq']]) {
+      const m = flat.match(new RegExp(lab + '\\s+Planned\\s+Actual\\s+Variance\\s+Month\\s+(-?\\d+)\\s+(-?\\d+)\\s+(-?\\d+)\\s+Cumulative\\s+(-?\\d+)\\s+(-?\\d+)\\s+(-?\\d+)'));
+      if (m) ['mp', 'ma', 'mv', 'cp', 'ca', 'cv'].forEach((x, i) => { values[pre + '_' + x] = m[i + 1]; });
+    }
+    const wirMap = [['A\\s*-\\s*Approved', 'a'], ['B\\s*-\\s*Approved[A-Za-z ]*?', 'b'], ['C\\s*-\\s*Re\\s*-?\\s*submit[A-Za-z ]*?', 'c'], ['D\\s*-\\s*Rejected', 'd'], ['Under Review \\(Open\\)', 'o'], ['Cancel(?:led)?', 'x']];
+    for (const [re, kk] of wirMap) { const m = flat.match(new RegExp(re + '\\s+(\\d+)(?:\\s+(\\d+(?:\\.\\d+)?\\s*%))?', 'i')); if (m) { values['wir_' + kk] = m[1]; if (m[2]) values['wir_' + kk + 'p'] = m[2].replace(/\s/g, ' '); } }
+    const wt = flat.match(/WORK INSPECTION REQUEST[^]*?(\d{3,6})\s+(?:A\s*-\s*Approved)/i); if (wt) values.wir_t = wt[1];
+    const nt = flat.match(/NCR Description[^]*?Total\s+(\d+)\s+(\d+)\s+(\d+)/i) || flat.match(/Cumulative quality NCRs[^0-9]*\d+-[A-Za-z]+-\d{4}\s+(\d+)\s+(\d+)\s+(\d+)/i);
+    if (nt) { values.ncr_ti = nt[1]; values.ncr_tc = nt[2]; values.ncr_to = nt[3]; }
+    const idn = flat.match(/Identifying Number\s*(\d+)/i); if (idn) values._report_no = idn[1];
+    // six-month table under the chart: months line + Planned + Actual
+    const mm = flat.match(/((?:[A-Z][a-z]{2}-\d{2}\s+){2,}[A-Z][a-z]{2}-\d{2})\s+Planned\s+((?:\d+(?:\.\d+)?%\s*)+)Actual\s+((?:\d+(?:\.\d+)?%\s*)+)/);
+    if (mm) {
+      const months = mm[1].trim().split(/\s+/), pl = mm[2].trim().split(/\s+/), ac = mm[3].trim().split(/\s+/);
+      const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      months.forEach((m, i) => { const [a, b] = m.split('-'); const key = '20' + b + '-' + String(MON.indexOf(a) + 1).padStart(2, '0'); if (pl[i] && ac[i]) history.progress.push({ m: key, label: m, planned: parseFloat(pl[i]), actual: parseFloat(ac[i]) }); });
+    }
+    // time schedule rows
+    const sched = []; for (const m of flat.matchAll(/(Baseline|Rev\.\s*\d+)\s+(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})\s+(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})\s+(-?\d+)/g)) sched.push({ name: m[1].replace(/\s+/g, ' '), sub: m[2], app: m[3], impact: m[4] });
+    if (sched.length) lists.sched = sched;
+    const pa = flat.match(/(?:Scope)\s+(The project[^]*?)\s+Goal & Effect/);
+    return { values, lists, history, text: t };
+  }
+
+  // risk register from Excel: column names in Arabic or English
+  function riskRows(rows) {
+    if (!rows.length) return [];
+    const keys = Object.keys(rows[0]);
+    const col = (...res) => { for (const re of res) { const k = keys.find(k => re.test(String(k).trim())); if (k) return k; } return undefined; };
+    const c = {
+      code: col(/risk\s*(no|code|id|number)/i, /رقم الخطر/, /^code$/i),
+      title: col(/risk\s*title/i, /عنوان الخطر/, /^title$/i, /^risk$/i),
+      desc: col(/risk\s*desc/i, /وصف الخطر/, /description/i, /الوصف/),
+      date: col(/date.*identif/i, /identif.*date/i, /تاريخ (تحديد|رصد)/, /تاريخ الإجراء/, /^date$/i, /تاريخ/),
+      q: col(/quality/i, /الجودة/), cst: col(/^cost/i, /التكلفة/), s: col(/schedule|time/i, /الوقت|الجدول/),
+      owner: col(/risk\s*owner/i, /القسم المسئول|القسم المسؤول/, /owner/i),
+      mit: col(/mitigation|response plan|treatment/i, /خطة الإستجابة|خطة الاستجابة|تفاصيل/),
+      aowner: col(/action\s*owner/i, /الشخص المسئول|الشخص المسؤول|المسئول/),
+      status: col(/status/i, /حالة الخطر|الحالة/)
+    };
+    const S = v => v == null ? '' : String(v).replace(/\s+/g, ' ').trim();
+    return rows.map(r => ({ code: S(r[c.code]), title: S(r[c.title]) || S(r[c.desc]).slice(0, 80), desc: S(r[c.desc]), date: S(r[c.date]),
+      q: S(r[c.q]), c: S(r[c.cst]), s: S(r[c.s]), owner: S(r[c.owner]), mit: S(r[c.mit]), aowner: S(r[c.aowner]), status: S(r[c.status]) }))
+      .filter(x => x.title || x.desc);
+  }
+
+  const api = { parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Extract = api;
 })(this);
 
@@ -1879,7 +1962,8 @@ async function pageImage(doc, n, scale = 1.4) {
 // one upload box per input
 const USLOTS = [
   { k: 'contractor', t: 'تقرير المقاول الشهري', acc: '.docx,.pdf', ty: 'Word / PDF', one: true },
-  { k: 'prev', t: 'تقريرك القديم (الشهر اللي فات)', acc: '.docx', ty: 'Word', one: true, hint: 'لمشروع جديد أو لو عايز تاخد البيانات منه بدل المحفوظ' },
+  { k: 'prev', t: 'تقريرك القديم (الشهر اللي فات)', acc: '.docx,.pdf', ty: 'Word / PDF', one: true, hint: 'التقرير بيبدأ منه، وأي حاجة ما جالهاش ملف جديد بتفضل زيه' },
+  { k: 'risk', t: 'سجل المخاطر (Risk Register)', acc: '.xlsx,.xls,.pdf', ty: 'Excel / PDF', one: true, hint: 'بيملا جدول قسم 8 — الـ PDF محتاج Claude (نسخة claude.ai)' },
   { k: 'invoices', t: 'سجل المستخلصات (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
   { k: 'wir', t: 'سجل WIR (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
   { k: 'submittals', t: 'سجل Submittals (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
@@ -1941,7 +2025,7 @@ async function addToSlot(sl, list) {
     } catch (e) { warn = e.userMsg ? e.message : 'مش قادر أقرأ الملف: ' + (e.message || e); }
     let kind = sl.k;
     if (sl.k === 'contractor') kind = (await sniff(f).catch(() => '')) === 'pdf' || /\.pdf$/i.test(f.name) ? 'contractor-pdf' : 'contractor';
-    if (sl.k === 'prev' && !warn && (await sniff(f).catch(() => '')) === 'pdf') warn = 'التقرير القديم لازم يكون Word (.docx). الـ PDF مش بيتقري هنا.';
+    if (sl.k === 'risk' && !warn && (await sniff(f).catch(() => '')) === 'pdf' && !sample) warn = 'سجل المخاطر PDF محتاج Claude، ومش متاح هنا. ارفعه Excel، أو استخدم نسخة claude.ai.';
     if (sl.one) files = files.filter(x => x.slot !== sl.k);
     files = files.filter(x => !(x.slot === sl.k && x.file.name === f.name));
     files.push({ file: f, kind, slot: sl.k, warn });
@@ -2068,6 +2152,30 @@ Return ONLY JSON: {"date":"DD/MM/YYYY","items":[{"item":"the directive translate
   } catch (e) { msgEl.className = 'msg err'; msgEl.textContent = e.message || 'Claude ما قدرش يقرأ المحاضر.'; }
   renderSections();
 }
+async function claudePrevTables(text) {
+  const lim = await sample.limits().catch(() => ({ maxPromptBytes: 150000 }));
+  text = String(text).slice(0, Math.max(20000, (lim.maxPromptBytes || 150000) - 8000));
+  const prompt = `This is the text of last month's HILL International monthly status report (NWC project, PSA1000 template), extracted from a PDF.
+Return ONLY JSON with the tables you can find (empty arrays when missing; keep the report's own wording):
+{"carry":{"zones":[{"zone":"","reasons":"","impact":"","recovery":""}],"att":[{"org":"NWC|HILL|Consultant|Contractor","name":"","pos":"","sig_url":""}],
+"issues":[{"issue":"","date":"","impact":"","action":"","support":""}],"hser":[{"risk":"","owner":"","impact":"","action":""}],
+"act":[{"activity":"","color":""}],"dep":[{"rel":"","yn":"","name":"","cmt":""}]},
+"lists":{"tasks":[{"item":"","date":"","impact":""}],"comms":[{"letter":"","desc":"","owner":"","cmt":""}],"subm":[{"desc":"","submitted":"","approved":"","revise":"","pend_auth":"","pend_eng":"","overdue":""}],
+"vo":[{"track":"","desc":"","budget":"","time":"","status":"","cmt":""}],"ncr":[{"desc":"","issued":"","closed":"","open":"","idate":"","cdate":""}],"tours":[{"no":"","date":"","loc":"","count":"","obs":""}]},
+"values":{"analysis":"red analysis paragraph under the delayed works table","progress_text":"progress tracking paragraph","ic_desc":"","ic_action":"","ic_support":"","ic_rec":""}}
+"zones" = the Delayed Works / delayed zones table. "att" = Site Visit attendees.
+
+REPORT TEXT:
+${text}`;
+  const j = await sample.json(prompt, { modelTier: 'default' });
+  if (j && j.carry && Array.isArray(j.carry.att)) {
+    const order = ['NWC', 'NWC', 'HILL', 'HILL', 'Consultant', 'Consultant', 'Contractor', 'Contractor'];
+    const att = order.map(o => ({ org: o, name: '', pos: '', sig_url: '' }));
+    for (const a of j.carry.att) { const i = att.findIndex((x, n) => !x.name && order[n].toLowerCase() === String(a.org || '').toLowerCase()); if (i >= 0) att[i] = { org: att[i].org, name: a.name || '', pos: a.pos || '', sig_url: '' }; }
+    j.carry.att = att.some(a => a.name) ? att : [];
+  }
+  return j;
+}
 async function readPdfContractor(file) {
   const { pages } = await pdfPages(file);
   if (!sample) throw new Error('قراءة تقرير مقاول PDF محتاجة Claude، ومش متاح في العرض ده. اطلب من المقاول نسخة Word.');
@@ -2157,9 +2265,47 @@ async function build() {
     const man = { inv_app: numIn($('#mInvApp').value), cutoff: cutoffTxt };
     let prof = P.profile || {}, carry = P.carry || {};
     const prevF = files.find(f => f.slot === 'prev' && ok(f));
-    const pr = prevF ? await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevReport(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml)) : null;
-    let prevVals = prevF && pr ? await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevValues(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml)) : null;
-    if (!prevVals && P.last) prevVals = P.last;   // no old report uploaded: start from the last report made in the app
+    const prevIsPdf = prevF ? (await sniff(prevF.file)) === 'pdf' : false;
+    let pr = null, prevVals = null;
+    if (prevF && !prevIsPdf) {
+      pr = await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevReport(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml));
+      if (pr) prevVals = await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevValues(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml));
+    } else if (prevF) {
+      say('بقرأ تقريرك القديم (PDF)…');
+      const pp = await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevPdf((await pdfPages(prevF.file)).pages));
+      if (pp) {
+        prevVals = { values: pp.values, lists: {}, history: pp.history };
+        pr = { profile: {}, carry: {} };
+        for (const k of ['po', 'op_id', 'contractor', 'contractor_pm', 'consultant', 'consultant_pm', 'start', 'end_contract', 'end_mod', 'period_days', 'eot_days', 'classification']) if (pp.values[k]) pr.profile[k] = pp.values[k];
+        if (pp.lists.sched) pr.carry.sched = pp.lists.sched;
+        if (sample) {
+          say('Claude بيقرأ جداول تقريرك القديم (PDF)…');
+          const more = await tryFile(prevF, 'جداول تقريرك القديم (Claude)', () => claudePrevTables(pp.text));
+          if (more) {
+            for (const [k, v] of Object.entries(more.carry || {})) if (Array.isArray(v) && v.length) pr.carry[k] = v;
+            for (const [k, v] of Object.entries(more.lists || {})) if (Array.isArray(v) && v.length) prevVals.lists[k] = v;
+            for (const k of ['analysis', 'progress_text', 'ic_desc', 'ic_action', 'ic_support', 'ic_rec']) if (more.values && more.values[k]) prevVals.values[k] = more.values[k];
+          }
+        }
+      }
+    }
+    if (!prevVals && P.last) prevVals = P.last;
+    const riskF = files.find(f => f.slot === 'risk' && ok(f));
+    if (riskF) {
+      const isPdf = (await sniff(riskF.file)) === 'pdf';
+      const rk = await tryFile(riskF, 'سجل المخاطر', async () => {
+        if (!isPdf) { const rows = Extract.riskRows(Extract.sheetRows(XLSX, new Uint8Array(await riskF.file.arrayBuffer()))); if (!rows.length) throw new Error('ما لقيتش أعمدة المخاطر (رقم/وصف/حالة الخطر) في الملف'); return rows; }
+        if (!sample) throw new Error('سجل المخاطر PDF محتاج Claude — ارفعه Excel');
+        say('Claude بيقرأ سجل المخاطر…');
+        const pdf = await pdfPages(riskF.file); const imgs = [];
+        for (let n = 0; n < Math.min(pdf.pages.length, 6); n++) imgs.push(await pageImage(pdf.doc, n));
+        const out = await claudeJson(`These pages are a project risk register (Arabic, NWC "خطة إدارة المخاطر"). Return ONLY a JSON array, one object per risk, translated to concise English:
+[{"code":"risk number","title":"short risk title","desc":"risk description / cause","date":"date identified DD-MM-YYYY","q":"quality impact grade","c":"cost impact grade","s":"time/schedule impact grade","owner":"risk owner / department","mit":"response plan / mitigation","aowner":"action owner (person)","status":"risk status"}]`, imgs);
+        if (!Array.isArray(out) || !out.length) throw new Error('Claude ما لقاش مخاطر في الملف');
+        return out;
+      });
+      if (rk) { carry = Object.assign({}, carry, { risks: rk }); ex._risk = rk.length; }
+    }   // no old report uploaded: start from the last report made in the app
     if (pr) {
       prof = Object.assign({}, prof); for (const [k, v] of Object.entries(pr.profile)) if (v !== '' && v != null) prof[k] = v;
       carry = Object.assign({}, carry);
@@ -2168,7 +2314,7 @@ async function build() {
         if (k === 'att') v.forEach((a, i) => { const old = (carry.att || []).find(o => o.name && o.name === a.name); if (old) a.sig_url = old.sig_url; });
         carry[k] = v;
       }
-      ex._prev = Object.keys(pr.carry).length;
+      ex._prev = Object.keys(pr.carry).length + (prevVals ? Object.keys(prevVals.lists || {}).length : 0) || (prevVals ? 1 : 0);
     }
     R = Compose.compose(prof, carry, P.history, CTR, ex, man, prevVals);
     R._ex = ex; R._prev = prevVals;
@@ -2202,6 +2348,7 @@ async function build() {
     const nx = ['wir', 'submittals', 'invoices', 'mir', 'ncr'].filter(k => ex[k]).length; if (nx) bits.push(nx + ' ملفات Excel');
     if (ex.tours) bits.push(ex.tours.length + ' جولة Jawlah');
     if (ex._prev) bits.push('تقريرك القديم (' + ex._prev + ' جدول)');
+    if (ex._risk) bits.push('سجل المخاطر (' + ex._risk + ' خطر)');
     if (ex.kmz) bits.push('خريطة المشروع (' + ex.kmz.ongoing.length + ' مواقع شغالة)');
     if (ex.dash && ex.dash.length) bits.push('جدول الداشبورد (' + ex.dash.length + ' شهر)');
     msg.textContent = (bits.length ? 'تمام. قريت: ' + bits.join('، ') + '.' : 'تمام. مفيش ملفات جديدة — التقرير متجهز من بيانات المشروع المحفوظة.') + (msg.dataset.warn ? ' ' + msg.dataset.warn : '') + dateNote;

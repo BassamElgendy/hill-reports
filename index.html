@@ -760,7 +760,106 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       openList: open, monthList: month, cols: { cNo, cDesc, cStatus, cIssue, cClose } };
   }
 
-  const api = { DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
+
+  // every value of the previous HILL report: scalars by token name, monthly tables, chart history
+  async function parsePrevValues(JSZip, buf, parseXml) {
+    const zip = await JSZip.loadAsync(buf);
+    const doc = parseXml(await zip.file('word/document.xml').async('string'));
+    const N = s => norm(s);
+    // all tables, including the ones inside text boxes
+    const tbls = [];
+    const all = doc.getElementsByTagName('w:tbl');
+    for (let i = 0; i < all.length; i++) {
+      const t = all[i];
+      const rows = kids(t, 'tr').map(tr => {
+        const cs = [];
+        for (let n = tr.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType !== 1) continue;
+          if (n.localName === 'tc') cs.push(textOf(n).trim());
+          else if (n.localName === 'sdt') { const c = kids(n, 'sdtContent')[0]; if (c) kids(c, 'tc').forEach(tc => cs.push(textOf(tc).trim())); }
+        }
+        return cs;
+      });
+      tbls.push(rows);
+    }
+    const hd = rows => sq(rows.slice(0, 2).map(r => r.join('|')).join('|'));
+    const find = (...w) => tbls.find(r => w.every(x => hd(r).includes(sq(x))));
+    const val = {}, lists = {};
+    const dash = v => /^[—–-]+$/.test(N(v)) ? '' : N(v);
+    // 1- project data
+    const pdMap = [[/^p\.?o number/, 'po'], [/^operational id/, 'op_id'], [/^project value with vat/, 'value_vat'], [/^modified project value/, 'value_mod'],
+      [/^contractor name/, 'contractor'], [/^consultant name/, 'consultant'], [/^project start date/, 'start'], [/^project end date \(contractual/, 'end_contract'],
+      [/^project end date \(modified/, 'end_mod'], [/^project period/, 'period_days'], [/^extension of time/, 'eot_days'], [/^project classification/, 'classification'],
+      [/^project status/, 'status'], [/^time passed/, 'time_passed'], [/^planned progress/, 'planned'], [/^actual progress/, 'actual'], [/^suspended works/, 'suspended'],
+      [/^suspension date/, 'suspension_date'], [/^resumption date/, 'resumption_date'], [/^expected finish/, 'expected_finish'], [/^partial han/, 'partial_handover']];
+    const pd = tbls.find(r => r.length > 15 && /p\.?o number/i.test(r[0][0] || ''));
+    if (pd) { let pm = 0; for (const r of pd) { const k = N(r[0]).toLowerCase(), v = N(r[r.length - 1]); const m = pdMap.find(([re]) => re.test(k)); if (m) val[m[1]] = v; else if (/manager name/.test(k)) val[pm++ ? 'consultant_pm' : 'contractor_pm'] = v; } }
+    // 5.1 / 5.2
+    const t51 = tbls.find(r => r.some(x => /^advance payment$/i.test(N(x[1]))));
+    if (t51) for (const r of t51) { const k = N(r[1]).toLowerCase(); const key = /^advance/.test(k) ? 'adv' : /^actual progress/.test(k) ? 'act' : /^invoices submitted/.test(k) ? 'inv_sub' : /^invoices approved/.test(k) ? 'inv_app' : null; if (key) { val[key + '_amt'] = dash(r[2]); val[key + '_pct'] = dash(r[3]); val[key + '_cmt'] = dash(r[4]); } }
+    const t52 = tbls.find(r => r.some(x => /^approved amount/i.test(N(x[1]))));
+    if (t52) { let i = 0; for (const r of t52) { if (!/^\d+$/.test(N(r[0]))) continue; i++; if (i > 6) break; val['cf' + i + '_amt'] = dash(r[2]); val['cf' + i + '_pct'] = dash(r[3]); val['cf' + i + '_cmt'] = dash(r[4]); } }
+    // 9 manpower / equipment
+    for (const [lab, pre] of [['manpower', 'mp'], ['equipment', 'eq']]) {
+      const t = tbls.find(r => N(r[0] && r[0][0]).toLowerCase() === lab);
+      if (t) for (const r of t) { const k = N(r[0]).toLowerCase(); const kind = k === 'month' ? 'm' : k === 'cumulative' ? 'c' : null; if (kind) { val[pre + '_' + kind + 'p'] = dash(r[1]); val[pre + '_' + kind + 'a'] = dash(r[2]); val[pre + '_' + kind + 'v'] = dash(r[3]); } }
+    }
+    const rows = (t, n) => t.slice(n).filter(r => /^\d+$/.test(N(r[0])) && r.slice(1).some(c => dash(c)));
+    let t;
+    if ((t = find('V.O Description'))) lists.vo = rows(t, 1).map(r => ({ track: dash(r[1]), po: dash(r[2]), no: dash(r[3]), desc: dash(r[4]), budget: dash(r[5]), time: dash(r[6]), sub_hq: dash(r[7]), sub_comm: dash(r[8]), ball: dash(r[9]), po_date: dash(r[10]), status: dash(r[11]), cmt: dash(r[12]) }));
+    if ((t = find('Executed Works'))) lists.exrows = t.slice(2).filter(r => /^\d+$/.test(N(r[0]))).map(r => ({ cat: N(r[1]), p: dash(r[2]), c: dash(r[3]), r: dash(r[4]) }));
+    if ((t = find('Submitted', 'Approved', 'Overdue'))) lists.subm = rows(t, 1).map(r => ({ desc: N(r[1]), submitted: N(r[2]), approved: N(r[3]), revise: N(r[4]), pend_auth: N(r[5]), pend_eng: N(r[6]), overdue: N(r[7]) }));
+    if ((t = find('Item (Site Visit'))) lists.tasks = rows(t, 1).map(r => ({ item: N(r[1]), date: N(r[2]), impact: N(r[3]) }));
+    if ((t = find('Letter No.', 'Owner'))) lists.comms = rows(t, 1).map(r => ({ letter: N(r[1]), desc: N(r[2]), owner: N(r[3]), cmt: N(r[4]) }));
+    if ((t = find('NCR Description'))) {
+      lists.ncr = rows(t, 1).filter(r => !/^total$/i.test(N(r[1]))).map(r => ({ desc: N(r[1]), issued: N(r[2]), closed: N(r[3]), open: N(r[4]), idate: N(r[5]), cdate: N(r[6]) }));
+      const tot = t.find(r => /^total$/i.test(N(r[1]))); if (tot) { val.ncr_ti = N(tot[2]); val.ncr_tc = N(tot[3]); val.ncr_to = N(tot[4]); }
+    }
+    if ((t = find('Milestone', 'Planned Date'))) lists.ms = rows(t, 1).map(r => ({ name: N(r[1]), planned: N(r[2]), forecast: N(r[3]), variance: N(r[4]), trend: N(r[5]), status: N(r[6]), drivers: N(r[7]) }));
+    if ((t = find('Tour No.'))) lists.tours = rows(t, 1).map(r => ({ no: N(r[1]), date: N(r[2]), loc: N(r[3]), count: N(r[4]), obs: (r[5] || '').trim() }));
+    const tw = tbls.find(r => r.some(x => /^a\s*-\s*approved/i.test(N(x[0]))));
+    if (tw) { const map = [[/^total/i, 't'], [/^a\s*-/i, 'a'], [/^b\s*-/i, 'b'], [/^c\s*-/i, 'c'], [/^d\s*-/i, 'd'], [/under review|open/i, 'o'], [/^cancel/i, 'x']];
+      for (const r of tw) { const m = map.find(([re]) => re.test(N(r[0]))); if (m && r.length >= 2) { val['wir_' + m[1]] = N(r[1]); val['wir_' + m[1] + 'p'] = N(r[2] || ''); } } }
+    // paragraphs
+    const paras = [], ps = doc.getElementsByTagName('w:p');
+    for (let i = 0; i < ps.length; i++) { const x = norm(textOf(ps[i])); if (x) paras.push(x); }
+    const after = re => { const i = paras.findIndex(x => re.test(x)); return i >= 0 ? paras[i + 1] || '' : ''; };
+    val.analysis = paras.find(x => /^At \d/.test(x) && /SV/.test(x)) || '';
+    val.progress_text = paras.find(x => /^As of \d/.test(x) && /actual progress/i.test(x)) || '';
+    for (const [re, k] of [[/^Challenge \/ Issue Description/i, 'ic_desc'], [/^Action Taken \/ Action needed/i, 'ic_action'], [/^Required Support\.?$/i, 'ic_support'], [/^Recommendations\.?$/i, 'ic_rec']]) {
+      const v = after(re); if (v && !/^(Action Taken|Required Support|Recommendations|\d+-)/i.test(v)) val[k] = v;
+    }
+    const idn = paras.map(x => (x.match(/Identifying Number\s*(\d+)/i) || [])[1]).find(Boolean); if (idn) val._report_no = idn;
+    // charts: 6-month progress and TRIR history
+    const hist = { progress: [], trir: [] };
+    const rels = (await zip.file('word/_rels/document.xml.rels').async('string'));
+    const chartFiles = Object.keys(zip.files).filter(n => /^word\/charts\/chart\d+\.xml$/.test(n));
+    const serial2key = v => { const d = new Date(Math.round((+v - 25569) * 864e5)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+    const MONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    for (const f of chartFiles) {
+      const x = await zip.file(f).async('string');
+      const sers = x.match(/<c:ser>[\s\S]*?<\/c:ser>/g) || [];
+      const name = sr => ((sr.match(/<c:tx>[\s\S]*?<c:v>([^<]*)<\/c:v>/) || [])[1] || '').toLowerCase();
+      const pts = blk => { const o = []; (blk.match(/<c:pt idx="(\d+)">\s*<c:v>([^<]*)<\/c:v>/g) || []).forEach(m => { const mm = m.match(/idx="(\d+)">\s*<c:v>([^<]*)</); o[+mm[1]] = mm[2]; }); return o; };
+      if (sers.length >= 2 && /planned/.test(name(sers[0])) && /actual/.test(name(sers[1]))) {
+        const cat = pts((sers[0].match(/<c:cat>[\s\S]*?<\/c:cat>/) || [''])[0]);
+        const pl = pts((sers[0].match(/<c:val>[\s\S]*?<\/c:val>/) || [''])[0]), ac = pts((sers[1].match(/<c:val>[\s\S]*?<\/c:val>/) || [''])[0]);
+        cat.forEach((c, i) => {
+          let k = null;
+          if (/^\d{5}(\.\d+)?$/.test(c)) k = serial2key(c);
+          else { const m = String(c).match(/^([A-Za-z]{3})[A-Za-z]*[\s\-]+(\d{2,4})$/); if (m) k = (m[2].length === 2 ? '20' + m[2] : m[2]) + '-' + String(MONS.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0'); }
+          if (k && pl[i] != null && ac[i] != null) { const lab = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+k.slice(5) - 1] + '-' + k.slice(2, 4); hist.progress.push({ m: k, label: lab, planned: +(pl[i] * (pl[i] <= 1.5 ? 100 : 1)).toFixed(2), actual: +(ac[i] * (ac[i] <= 1.5 ? 100 : 1)).toFixed(2) }); }
+        });
+      }
+      if (sers.length && /trir/.test(name(sers[0]))) {
+        const cat = pts((sers[0].match(/<c:cat>[\s\S]*?<\/c:cat>/) || [''])[0]), v = pts((sers[0].match(/<c:val>[\s\S]*?<\/c:val>/) || [''])[0]);
+        hist.trir = cat.map((c, i) => ({ label: c, v: +v[i] || 0 }));
+      }
+    }
+    return { values: val, lists, history: hist };
+  }
+
+  const api = { parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Extract = api;
 })(this);
 
@@ -838,7 +937,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
    * profile: static project fields; carry: lists carried month to month; history: {progress:[], trir:[]}
    * ctr: parsed contractor report; ex: {wir, submittals, invoices, mir} parsed rows; man: manual numbers
    */
-  function compose(profile, carry, history, ctr, ex, man) {
+  function compose(profile, carry, history, ctr, ex, man, prev) {
     profile = profile || {}; carry = Object.assign(DEFAULT_CARRY(), carry || {}); man = man || {};
     const R = { conflicts: [] };
     for (const k of PROFILE_KEYS) R[k] = profile[k] == null ? '' : profile[k];
@@ -950,7 +1049,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
 
     // ---------------- VO
     R.vo = (ctr && ctr.variations || []).map(v => ({ desc: v.desc, budget: v.value, time: v.days, sub_hq: v.sub, status: v.status, cmt: v.cmt }));
-    if (!R.vo.length && cutoff) R.vo = [{ track: 'No VO reported during ' + MONTH[cutoff.getMonth()] + ' ' + cutoff.getFullYear() }];
+    if (!R.vo.length && cutoff && ctr) R.vo = [{ track: 'No VO reported during ' + MONTH[cutoff.getMonth()] + ' ' + cutoff.getFullYear() }];
 
     // ---------------- submittals
     const fromCtr = (ctr && ctr.shopDrawings || []).map(s => ({ desc: s.desc, submitted: 1, approved: /approv/i.test(s.status) ? 1 : '—', revise: /(reject|revise|disapprov)/i.test(s.status) ? 1 : '—', pend_auth: '—', pend_eng: /under review|submitted/i.test(s.status) ? 1 : '—', overdue: '—' }));
@@ -967,7 +1066,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
 
     // ---------------- HILL tasks from meetings
     R.tasks = (ctr && ctr.meetings || []).map(m => ({ item: /weekly/i.test(m.subject) ? 'Weekly progress meeting' : m.subject, date: dMonY(X.parseDate(m.date)), impact: 'Progress and recovery follow-up' }));
-    if (cutoff) R.tasks.push({ item: 'Site visits', date: MON[cutoff.getMonth()] + '-' + cutoff.getFullYear(), impact: 'Attached as appendix 01' });
+    if (cutoff && (ctr || (ex && ex.tours && ex.tours.length))) R.tasks.push({ item: 'Site visits', date: MON[cutoff.getMonth()] + '-' + cutoff.getFullYear(), impact: 'Attached as appendix 01' });
     R.comms = [];
 
     // ---------------- WIR
@@ -1023,7 +1122,9 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     // ---------------- history
     R._history = JSON.parse(JSON.stringify(history || { progress: [], trir: [] }));
     v2(R, profile, carry, history || {}, ctr, ex || {}, man);
+    keepPrevious(R, prev, ctr, ex || {}, man);
     finalize(R);
+    if (R._keepText) Object.assign(R, R._keepText);
     return R;
   }
 
@@ -1130,6 +1231,48 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     R._inv = [];
     let cum = 0;
     for (const v of (ctr && ctr.invoices) || []) { const k = MKEY(v.month); if (!k || v.value == null) continue; cum += +v.value; R._inv.push({ m: k, cum }); }
+  }
+
+
+  // Start from last month's report: every value stays as it was unless this month's files replaced it.
+  function keepPrevious(R, prev, ctr, ex, man) {
+    if (!prev) return;
+    const V = prev.values || {}, L = prev.lists || {};
+    const empty = v => v == null || v === '' || (Array.isArray(v) && (!v.length || v.every(r => !Object.values(r || {}).some(x => String(x == null ? '' : x).trim()))));
+    const fresh = {
+      ctr: !!ctr, invoices: !!ex.invoices, dash: !!(ex.dash && ex.dash.length) || !!(R.dash && R.dash.length), wir: !!ex.wir, ncr: !!ex.ncr || !!(ctr && ctr.ncr && ctr.ncr.open && ctr.ncr.open.cum != null),
+      subm: !!ex.submittals || !!(ctr && ctr.shopDrawings && ctr.shopDrawings.length), tours: !!(ex.tours && ex.tours.length), res: !!(ctr && ctr.manpower && ctr.manpower.planned != null)
+    };
+    const take = (keys, isFresh) => { for (const k of keys) if (V[k] != null && V[k] !== '' && (!isFresh || empty(R[k]))) R[k] = V[k]; };
+    // project data that only changes with the contractor report
+    take(['status', 'planned', 'actual', 'expected_finish', 'suspended', 'suspension_date', 'resumption_date', 'partial_handover'], fresh.ctr);
+    take(['op_id', 'contractor_pm', 'consultant_pm', 'period_days', 'eot_days', 'classification', 'value_vat', 'value_mod'], true);
+    if (!fresh.ctr && V.time_passed && empty(R.time_passed)) R.time_passed = V.time_passed;
+    take(['adv_amt', 'adv_pct', 'adv_cmt', 'act_amt', 'act_pct', 'act_cmt'], fresh.ctr);
+    take(['inv_sub_amt', 'inv_sub_pct', 'inv_sub_cmt'], fresh.ctr || fresh.invoices);
+    take(['inv_app_amt', 'inv_app_pct', 'inv_app_cmt'], man && man.inv_app != null);
+    take([1, 2, 3, 4, 5, 6].flatMap(i => ['cf' + i + '_amt', 'cf' + i + '_pct', 'cf' + i + '_cmt']), fresh.dash);
+    take(['mp_mp', 'mp_ma', 'mp_mv', 'mp_cp', 'mp_ca', 'mp_cv', 'eq_mp', 'eq_ma', 'eq_mv', 'eq_cp', 'eq_ca', 'eq_cv'], fresh.res);
+    take(['wir_t', 'wir_tp', 'wir_a', 'wir_ap', 'wir_b', 'wir_bp', 'wir_c', 'wir_cp', 'wir_d', 'wir_dp', 'wir_o', 'wir_op', 'wir_x', 'wir_xp'], fresh.wir);
+    take(['ncr_ti', 'ncr_tc', 'ncr_to'], fresh.ncr);
+    take(['ic_desc', 'ic_action', 'ic_support', 'ic_rec'], true);
+    const list = (k, isFresh) => { if (!empty(L[k]) && (!isFresh || empty(R[k]))) R[k] = JSON.parse(JSON.stringify(L[k])); };
+    list('vo', fresh.ctr); list('exrows', fresh.ctr); list('subm', fresh.subm); list('tasks', fresh.ctr || fresh.tours);
+    list('comms', false); list('ncr', fresh.ncr); list('tours', fresh.tours); list('ms', fresh.ctr);
+    if (!fresh.wir && R._wirPie == null && V.wir_t) {
+      const t = +String(V.wir_t).replace(/[^\d.]/g, '') || 0, g = k => +String(V['wir_' + k] || 0).replace(/[^\d.]/g, '') || 0;
+      if (t) R._wirPie = { cats: ['A - Approved', 'B - Approved As Noted', 'C - Re-Submit With Revision', 'D - Rejected', 'Under Review (Open)', 'Cancel'], series: [['a', 'b', 'c', 'd', 'o', 'x'].map(k => g(k) / t)] };
+    }
+    // narratives: no new contractor numbers → keep last month's paragraphs as written
+    if (!fresh.ctr) R._keepText = { analysis: V.analysis || R.analysis, progress_text: V.progress_text || R.progress_text };
+    if (!fresh.ctr && !fresh.tours && V._report_no && empty(R.report_no)) R.report_no = String(+V._report_no + 1);
+    // chart history from the old report fills months we don't have
+    const H = R._history = R._history || { progress: [], trir: [] };
+    for (const h of (prev.history && prev.history.progress) || []) if (!H.progress.some(x => x.m === h.m)) H.progress.push(h);
+    if (!fresh.ctr && R._planned == null) {
+      const last = [...H.progress].sort((a, b) => a.m < b.m ? -1 : 1).pop();
+      if (last && R._month && last.m === R._month) { R._planned = last.planned; R._actual = last.actual; }
+    }
   }
 
   // recompute values that depend on choices
@@ -2015,6 +2158,8 @@ async function build() {
     let prof = P.profile || {}, carry = P.carry || {};
     const prevF = files.find(f => f.slot === 'prev' && ok(f));
     const pr = prevF ? await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevReport(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml)) : null;
+    let prevVals = prevF && pr ? await tryFile(prevF, 'تقريرك القديم', async () => Extract.parsePrevValues(JSZip, new Uint8Array(await prevF.file.arrayBuffer()), parseXml)) : null;
+    if (!prevVals && P.last) prevVals = P.last;   // no old report uploaded: start from the last report made in the app
     if (pr) {
       prof = Object.assign({}, prof); for (const [k, v] of Object.entries(pr.profile)) if (v !== '' && v != null) prof[k] = v;
       carry = Object.assign({}, carry);
@@ -2025,8 +2170,8 @@ async function build() {
       }
       ex._prev = Object.keys(pr.carry).length;
     }
-    R = Compose.compose(prof, carry, P.history, CTR, ex, man);
-    R._ex = ex;
+    R = Compose.compose(prof, carry, P.history, CTR, ex, man, prevVals);
+    R._ex = ex; R._prev = prevVals;
     R.hist6 = Compose.chartData(R).progress.map(p => ({ m: p.m, label: p.label, planned: p.planned, actual: p.actual }));
     // images
     if (CTR && CTR.media) {
@@ -2257,7 +2402,7 @@ function recompute() {
   const prof = Object.assign({}, P.profile); for (const k of Compose.PROFILE_KEYS) if (R[k] !== undefined) prof[k] = R[k];
   const ex = Object.assign({}, R._ex, { dash: R.dash, tours: R.tours, mom: R.mom });
   const prevChosen = chosen;
-  const R2 = Compose.compose(prof, carry, hist, CTR, ex, { inv_app: numIn($('#mInvApp').value), cutoff: F.dmy(R._cutoff) });
+  const R2 = Compose.compose(prof, carry, hist, CTR, ex, { inv_app: numIn($('#mInvApp').value), cutoff: F.dmy(R._cutoff) }, R._prev);
   R2._ex = R._ex; R2.hist6 = Compose.chartData(R2).progress.map(p => ({ m: p.m, label: p.label, planned: p.planned, actual: p.actual }));
   for (const c of R2.conflicts) { const i = prevChosen[c.id]; if (i != null && c.options[i]) c.apply(c.options[i].value, R2); }
   R = R2; Compose.finalize(R); Object.assign(R, keep);
@@ -2362,7 +2507,12 @@ async function saveProject(cd) {
     progress: byM(P.history && P.history.progress, R.hist6.map(h => ({ m: h.m, label: h.label, planned: +h.planned, actual: +h.actual }))),
     trir: byM(P.history && P.history.trir, cd.trir), dash: byM(P.history && P.history.dash, R.dash), res: byM(P.history && P.history.res, R._res)
   };
-  const doc = { name: prof.proj_name_en || P.name || P._id, profile: prof, carry, history: hist, lastMonth: R._month || P.lastMonth || '', updatedAt: new Date().toISOString() };
+  // snapshot of this report: next month starts from it when no old report is uploaded
+  const T = Compose.tokens(R), lastVals = {}, lastLists = {};
+  for (const [k, v] of Object.entries(T)) { if (Array.isArray(v)) lastLists[k] = v; else if (typeof v !== 'object' && typeof v !== 'boolean') lastVals[k] = v; }
+  lastVals._report_no = R.report_no; lastVals.analysis = R.analysis; lastVals.progress_text = R.progress_text;
+  const doc = { name: prof.proj_name_en || P.name || P._id, profile: prof, carry, history: hist, lastMonth: R._month || P.lastMonth || '', updatedAt: new Date().toISOString(),
+    last: { values: lastVals, lists: lastLists, history: { progress: hist.progress, trir: hist.trir } } };
   try {
     await db.doc(where(P._scope) + '/' + P._id).set(JSON.parse(JSON.stringify(doc)));
     Object.assign(P, doc);

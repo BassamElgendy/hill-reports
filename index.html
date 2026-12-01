@@ -723,6 +723,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       const ci = h.findIndex(x => x.startsWith('category')), di = h.findIndex(x => x.startsWith('deliverables'));
       const pairs = rowsAfter(t, 1).map(r => ({ cat: N(r[ci >= 0 ? ci : 1]), text: (r[di >= 0 ? di : 0] || '').trim() })).filter(x => x.cat || x.text);
       carry.deliv10 = mapDeliverables(pairs);
+      carry.dlv = pairs.map(x => ({ cat: x.cat, text: /\n/.test(x.text) && !/^\s*[•▪●-]/m.test(x.text) ? x.text.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => '• ' + l).join('\n') : x.text }));
     }
     if ((t = find('Month Executed')) || (t = T.find(x => head(x).includes(sq('Executed Works')) && x.rows.some(r => /\(\s*m\s*\)|\bqty\b/i.test(r.join(' ')))))) {
       const items = t.rows.map(r => N(r[1])).filter(x => x && /[a-z]/i.test(x) && !/^(item|executed|remaining|month|cumulative|total)/i.test(x));
@@ -1083,6 +1084,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
       const cut = last.search(/\.\s+(?=(?:Construction|Supply|Execution|Installation|Rehabilitation)\b)/);
       if (!cat && cut > 0) { cat = last.slice(cut + 1).trim(); bullets[bullets.length - 1] = last.slice(0, cut + 1); }
       out.deliv10 = mapDeliverables([{ cat: cat.replace(/^\d+\s+/, ''), text: bullets.filter(Boolean).map(b => '• ' + b).join('\n') }]);
+      out.dlv = [{ cat: cat.replace(/^\d+\s+/, '').replace(/\s*\+\s*/g, '+'), text: bullets.filter(Boolean).map(b => '• ' + b).join('\n') }];
     }
     const s11 = real(/Executed\s*&\s*Remaining Works\s*\.?\s*(.+?)\s*\d{1,2}\s*-\s*(?:Delayed|Delayed &)/gi);
     if (s11) {
@@ -1361,6 +1363,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     v2(R, profile, carry, history || {}, ctr, ex || {}, man);
     keepPrevious(R, prev, ctr, ex || {}, man);
     delivLengths(R);
+    R.dlv = (carry.dlv || []).filter(d => d && String(d.cat || d.text || '').replace(/[.\s•…\d-]/g, '').trim()).map(d => ({ cat: d.cat || '', text: d.text || '' }));
     if (!String(R.proj_name_en || '').trim()) R.proj_name_en = profile.proj_name_en || (ctr && ctr.info && ctr.info.name) || '';
     finalize(R);
     if (R._keepText) Object.assign(R, R._keepText);
@@ -1607,6 +1610,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     T.st_ontrack = /on ?schedule|on ?track|ahead/.test(st); T.st_delayed = /delay|behind/.test(st); T.st_troubled = /troubl|critical/.test(st);
     if (!T.st_ontrack && !T.st_delayed && !T.st_troubled) T.st_ontrack = T.st_delayed = T.st_troubled = true;
     (R.deliv10 || []).forEach((d, i) => { T['d' + (i + 1)] = d.text; });
+    T.dlv = (R.dlv && R.dlv.some(d => String(d.cat || d.text || '').trim())) ? R.dlv : (R.deliv10 || []);
     (R.exrows || []).forEach((e, i) => { T['ex' + (i + 1) + '_p'] = e.p; T['ex' + (i + 1) + '_c'] = e.c; T['ex' + (i + 1) + '_r'] = e.r; });
     for (const k of ['risks', 'act', 'tours', 'mom', 'works']) T[k] = R[k] || [];
     T.vo = (R.vo || []).filter(v => Object.entries(v || {}).some(([k, x]) => String(x == null ? '' : x).trim() && !/not applicable/i.test(String(x))));
@@ -2185,6 +2189,7 @@ const LISTS = {
   vo: [['track', 'Letter Tracking No.'], ['po', 'P.O (ERP)'], ['no', 'V.O No.'], ['desc', 'V.O Description'], ['budget', 'Budget Impact'], ['time', 'Time Impact'], ['sub_hq', 'Submission to H.Q'], ['sub_comm', 'Submission to Committee'], ['ball', 'Ball In Court'], ['po_date', 'P.O Issuing'], ['status', 'V.O Status'], ['cmt', 'Comments']],
   risks: [['code', 'Risk Code'], ['title', 'Risk Title', 'ta'], ['desc', 'Risk Description', 'ta'], ['date', 'Date Identified'], ['q', 'Quality'], ['c', 'Cost'], ['s', 'Schedule'], ['owner', 'Risk Owner'], ['mit', 'Mitigation Action', 'ta'], ['aowner', 'Action Owner'], ['status', 'Risk Status']],
   deliv10: [['cat', 'Category', 'ro'], ['text', 'Deliverables', 'ta']],
+  dlv: [['cat', 'Category', 'ta'], ['text', 'Deliverables', 'ta']],
   exrows: [['cat', 'Item', 'ro'], ['p', 'For Reported period (%)'], ['c', 'Cumulative (%)'], ['r', 'Remaining (%)']],
   works: [['item', 'Item'], ['month', 'Month Executed'], ['cum', 'Cumulative'], ['rem', 'Remaining'], ['total', 'Total Contractual']],
   zones: [['zone', 'Delayed Works'], ['reasons', 'Reasons'], ['impact', 'Impact'], ['recovery', 'Recovery Plan']],
@@ -2220,7 +2225,7 @@ const SECTIONS = [
   { t: '7- Variation Orders Status', src: 'ملف الـ VO بس (فاضي = Not applicable)', list: 'vo' },
   { t: '8- Project Risks', src: 'سجل المخاطر (الشهر اللي فات)', list: 'risks' },
   { t: '9- Resources Manpower and Equipment', src: 'تقرير المقاول + التراكمي', f: [['mp_mp', 'Manpower month — Planned'], ['mp_ma', 'Manpower month — Actual'], ['mp_mv', 'Manpower month — Variance'], ['mp_cp', 'Manpower cumulative — Planned'], ['mp_ca', 'Manpower cumulative — Actual'], ['mp_cv', 'Manpower cumulative — Variance'], ['eq_mp', 'Equipment month — Planned'], ['eq_ma', 'Equipment month — Actual'], ['eq_mv', 'Equipment month — Variance'], ['eq_cp', 'Equipment cumulative — Planned'], ['eq_ca', 'Equipment cumulative — Actual'], ['eq_cv', 'Equipment cumulative — Variance']], imgs: ['manpower', 'equipment'], hint: 'التراكمي = مجموع الشهور المحفوظة + الرصيد قبل بدء التتبع (في إعدادات المشروع).' },
-  { t: '10- Project Deliverables (Scope)', src: 'بيانات المشروع', list: 'deliv10' },
+  { t: '10- Project Deliverables (Scope)', src: 'زي تقريرك القديم بالظبط', list: 'dlv' },
   { t: '11- Executed & Remaining Works', src: 'جدول الكميات في تقرير المقاول', list: 'exrows', hint: 'النسب بتتحسب من بنود المواسير (فلتر البنود في الإعدادات) للفئة المختارة.' },
   { t: '12- Delayed Works', src: 'الشهر اللي فات', list: 'zones', f: [['analysis', 'Analysis paragraph (red, under the table)', 'ta']], zonesAI: true },
   { t: '13- Submittals Status', src: 'سجل السيستم / تقرير المقاول', list: 'subm' },
@@ -2843,6 +2848,7 @@ async function build() {
         if (pp.lists.sched) pr.carry.sched = pp.lists.sched;
         const sec = Extract.prevPdfSections(pp.text);
         if (sec.deliv10) pr.carry.deliv10 = sec.deliv10;
+        if (sec.dlv) pr.carry.dlv = sec.dlv;
         if (sec.works_items) pr.profile.works_items = sec.works_items;
         const pdoc = (await pdfPages(prevF.file)).doc;
         ex._prevAtt = await tryFile(prevF, 'جدول الحضور في تقريرك القديم', async () => pdfAttendees(pdoc, (await pdfPages(prevF.file)).pages));
@@ -3201,7 +3207,7 @@ function renderSections() {
 function recompute() {
   const keep = {}; for (const k of Object.keys(edited)) keep[k] = R[k];
   const hist = { progress: (R.hist6 || []).filter(h => h.m), trir: (P.history && P.history.trir) || [], dash: R.dash, res: (P.history && P.history.res) || [] };
-  const carry = {}; for (const k of ['sched', 'deliv10', 'att', 'zones', 'issues', 'hser', 'dep', 'pmm', 'hse', 'pe', 'risks', 'act', 'res_base']) carry[k] = R[k];
+  const carry = {}; for (const k of ['sched', 'deliv10', 'dlv', 'att', 'zones', 'issues', 'hser', 'dep', 'pmm', 'hse', 'pe', 'risks', 'act', 'res_base']) carry[k] = R[k];
   const prof = Object.assign({}, P.profile); for (const k of Compose.PROFILE_KEYS) if (R[k] !== undefined) prof[k] = R[k];
   const ex = Object.assign({}, R._ex, { dash: R.dash, tours: R.tours, mom: R.mom });
   const prevChosen = chosen;
@@ -3306,7 +3312,7 @@ async function saveProject(cd) {
   const prof = Object.assign({}, P.profile);
   for (const k of Compose.PROFILE_KEYS) if (R[k] !== undefined) prof[k] = R[k];
   const carry = {};
-  for (const k of ['sched', 'deliv10', 'att', 'zones', 'issues', 'hser', 'dep', 'pmm', 'hse', 'pe', 'risks', 'act', 'res_base']) carry[k] = R[k];
+  for (const k of ['sched', 'deliv10', 'dlv', 'att', 'zones', 'issues', 'hser', 'dep', 'pmm', 'hse', 'pe', 'risks', 'act', 'res_base']) carry[k] = R[k];
   const byM = (old, add) => { const mp = new Map((old || []).map(x => [x.m, x])); for (const x of add || []) if (x && x.m) mp.set(x.m, x); return [...mp.values()].sort((a, b) => a.m < b.m ? -1 : 1).slice(-60); };
   const hist = {
     progress: byM(P.history && P.history.progress, R.hist6.map(h => ({ m: h.m, label: h.label, planned: +h.planned, actual: +h.actual }))),

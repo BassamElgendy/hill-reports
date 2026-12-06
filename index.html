@@ -968,6 +968,32 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
   }
 
   // risk register from Excel: column names in Arabic or English
+
+  // PO / Project Charter (English text): project data when there is no old report
+  function docInfo(text) {
+    const t = String(text || '').replace(/\r/g, '');
+    const one = (re) => { const m = t.match(re); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
+    const dt = v => { if (!v) return ''; const m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); if (m) return m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') + '-' + (m[3].length === 2 ? '20' + m[3] : m[3]); return v; };
+    const D = '(\\d{1,2}[\\/.\\-]\\d{1,2}[\\/.\\-]\\d{2,4}|\\d{1,2}[\\- ][A-Za-z]{3,9}[\\- ,]+\\d{2,4})';
+    const out = {
+      po: one(/(?:P\.?\s?O\.?|Purchase\s+Order)\s*(?:No\.?|Number|#)?\s*[:\-]?\s*(\d{6,12})\b/i),
+      op_id: one(/Operational\s*ID\s*[:\-]?\s*([\d\/\-]{6,})/i),
+      proj_name_en: one(/Project\s*(?:Name|Title)\s*[:\-]\s*([^\n]{5,160})/i),
+      contractor: one(/(?:Vendor|Supplier|Contractor)\s*(?:Name)?\s*[:\-]\s*([^\n]{3,90})/i),
+      consultant: one(/Consultant\s*(?:Name)?\s*[:\-]\s*([^\n]{3,90})/i),
+      start: dt(one(new RegExp('(?:Start|Commencement)\\s*Date[^\\d\\n]{0,20}' + D, 'i'))),
+      end_contract: dt(one(new RegExp('(?:End|Finish|Completion|Delivery)\\s*Date[^\\d\\n]{0,20}' + D, 'i'))),
+      scope: one(/Scope(?:\s+of\s+(?:Work|the Project))?\s*[:\-]?\s*\n?\s*([^\n]{20,700})/i),
+      goal: one(/(?:Goal|Objective)s?\s*[:\-]\s*([^\n]{10,600})/i),
+      districts: one(/(?:Districts?|Location|City)\s*[:\-]\s*([^\n]{3,200})/i)
+    };
+    const val = one(/(?:Total\s+(?:Contract\s+)?(?:Value|Amount|Price)|Contract\s+(?:Value|Amount|Price)|Grand\s+Total|PO\s+(?:Value|Amount))[^\d\n]{0,40}([\d,]{5,}(?:\.\d{1,2})?)/i);
+    if (val) out.contract_value = val.replace(/,/g, '');
+    const days = t.match(/(?:Duration|Period)[^\d\n]{0,25}(\d{2,5})\s*(calendar\s+)?(days?|months?)/i);
+    if (days) out.period_days = String(/month/i.test(days[3]) ? Math.round(+days[1] * 30.4375) : +days[1]);
+    for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+    return out;
+  }
   function voRows(rows) {
     if (!rows.length) return [];
     const keys = Object.keys(rows[0]);
@@ -1094,7 +1120,7 @@ table.ed td.n{color:var(--muted);text-align:center;width:32px;padding-top:9px;fo
     return out;
   }
 
-  const api = { voRows, prevPdfSections, mapDeliverables, prevSignatures, parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
+  const api = { docInfo, voRows, prevPdfSections, mapDeliverables, prevSignatures, parsePrevPdf, riskRows, parsePrevValues, DIST_EN, ncrSummary, parsePrevReport, parseKmz, pdfKind, parseJawlah, parseMom, parseContractor, sheetRows, classifyExcel, wirSummary, submittalsInMonth, invoicesUpTo, mirSummary, parseDate, num, norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Extract = api;
 })(this);
 
@@ -2390,6 +2416,8 @@ const USLOTS = [
   { k: 'contractor', t: 'تقرير المقاول الشهري', acc: '.docx,.pdf', ty: 'Word / PDF', one: true },
   { k: 'prev', t: 'تقريرك القديم — Word', acc: '.docx,.pdf', ty: 'Word', one: true, hint: 'التقرير بيبدأ منه، وأي حاجة ما جالهاش ملف جديد بتفضل زيه. ارفع الـ Word والـ PDF الاتنين لو عندك' },
   { k: 'prevpdf', t: 'تقريرك القديم — PDF', acc: '.pdf,.docx', ty: 'PDF', one: true, hint: 'منه التوقيعات وجدول الحضور بشكلهم، والعنوان الأحمر الكبير' },
+  { k: 'podoc', t: 'أمر الشراء (PO)', acc: '.pdf,.docx,.xlsx,.xls,image/png,image/jpeg', ty: 'PDF / Word / Excel / صورة', hint: 'لو مفيش تقرير قديم: منه رقم الـ PO والقيمة والتواريخ والمقاول' },
+  { k: 'charter', t: 'Project Charter', acc: '.pdf,.docx,.xlsx,.xls,image/png,image/jpeg', ty: 'PDF / Word / Excel / صورة', hint: 'لو مفيش تقرير قديم: منه اسم المشروع والـ Scope والهدف والأحياء والمخرجات' },
   { k: 'vo', t: 'Variation Orders (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true, hint: 'جدول قسم 7 بيتملى من الملف ده بس — من غيره بيتكتب Not applicable for this month' },
   { k: 'risk', t: 'سجل المخاطر (Risk Register)', acc: '.xlsx,.xls,.pdf', ty: 'Excel / PDF', one: true, hint: 'بيملا جدول قسم 8 — الـ PDF محتاج Claude (نسخة claude.ai)' },
   { k: 'invoices', t: 'سجل المستخلصات (Excel)', acc: '.xlsx,.xls', ty: 'Excel', one: true },
@@ -2537,6 +2565,38 @@ async function claudeJson(prompt, images) {
 }
 const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector('script[src="' + src + '"]')) return res(); const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('ما قدرتش أحمّل قارئ الصور — اتأكد إن النت شغال')); document.head.appendChild(sc); }); }
+async function docTextOf(f) {
+  const kind = await sniff(f.file);
+  if (kind === 'pdf') { const pd = await pdfPages(f.file); return { text: pd.pages.join('\n'), pdf: pd }; }
+  if (kind === 'xlsx' || /\.xlsx?$/i.test(f.file.name)) { const rows = Extract.sheetRows(XLSX, new Uint8Array(await f.file.arrayBuffer())); return { text: rows.map(r => Object.entries(r).map(([k, v]) => k + ': ' + v).join('\n')).join('\n') }; }
+  if (/^image\//.test(f.file.type)) return { text: '', image: f.file };
+  const zip = await JSZip.loadAsync(await f.file.arrayBuffer()); const x = await zip.file('word/document.xml').async('string');
+  return { text: x.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<\/w:tc>/g, ' : ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') };
+}
+const DOCINFO_PROMPT = `These are NWC (National Water Company, Saudi Arabia) project documents: a Purchase Order and/or a Project Charter (Arabic and/or English).
+Return ONLY JSON with what you find ("" when missing; dates DD-MM-YYYY; numbers without commas; English text except the *_ar fields):
+{"po":"","op_id":"","proj_name_en":"","proj_name_ar":"","proj_loc_ar":"","contract_value":"total value incl. VAT","contractor":"","consultant":"","start":"","end_contract":"","period_days":"",
+"classification":"e.g. Sewage Networks","scope":"","goal":"","districts":"","deliverables":[{"cat":"category / main deliverable","text":"• item\n• item"}]}`;
+async function readProjectDocs(list, say) {
+  const info = {}; let dlv = null;
+  const texts = [], imgs = [];
+  for (const f of list) {
+    const d = await docTextOf(f);
+    texts.push('=== ' + f.file.name + ' ===\n' + d.text);
+    Object.entries(Extract.docInfo(d.text)).forEach(([k, v]) => { if (!info[k]) info[k] = v; });
+    if (d.image) imgs.push(d.image);
+    if (d.pdf && d.text.replace(/\s/g, '').length < 200 * d.pdf.pages.length) for (let n = 0; n < Math.min(d.pdf.pages.length, 4); n++) imgs.push(await pageImage(d.pdf.doc, n));
+  }
+  if (sample) {
+    say('Claude بيقرأ الـ PO والـ Project Charter…');
+    const j = await claudeJson(DOCINFO_PROMPT + '\n\nTEXT:\n' + texts.join('\n\n').slice(0, 60000), imgs.slice(0, 5)).catch(() => null);
+    if (j) {
+      for (const [k, v] of Object.entries(j)) if (k !== 'deliverables' && v != null && String(v).trim()) info[k] = String(v).trim();
+      if (Array.isArray(j.deliverables) && j.deliverables.some(d => d && (d.cat || d.text))) dlv = j.deliverables.map(d => ({ cat: d.cat || '', text: d.text || '' }));
+    }
+  } else if (!Object.keys(info).length && imgs.length) throw new Error('الملف صورة أو PDF ممسوح — قراءته محتاجة Claude (نسخة claude.ai)');
+  return { info, dlv };
+}
 function userTitle() {
   const pf = (P && P.profile) || {};
   if (String(pf.proj_title || '').trim()) return pf.proj_title.trim();
@@ -2930,6 +2990,18 @@ async function build() {
       });
       if (rk) { carry = Object.assign({}, carry, { risks: rk }); ex._risk = rk.length; }
     }   // no old report uploaded: start from the last report made in the app
+    // PO / Project Charter: fill only what is still missing (old report and saved data win)
+    const pdocs = files.filter(f => (f.slot === 'podoc' || f.slot === 'charter') && ok(f));
+    if (pdocs.length) {
+      const got = await tryFile(pdocs[0], 'الـ PO / Project Charter', () => readProjectDocs(pdocs, say));
+      if (got) {
+        const have = Object.assign({}, prof, pr ? pr.profile : {});
+        let n = 0; prof = Object.assign({}, prof);
+        for (const [k, v] of Object.entries(got.info)) if (Compose.PROFILE_KEYS.includes(k) && !String(have[k] == null ? '' : have[k]).trim()) { prof[k] = v; n++; }
+        if (got.dlv && !((pr && pr.carry.dlv && pr.carry.dlv.length) || (carry.dlv && carry.dlv.length))) { carry = Object.assign({}, carry, { dlv: got.dlv }); n++; }
+        ex._pdocs = n;
+      }
+    }
     if (pr) {
       prof = Object.assign({}, prof); for (const [k, v] of Object.entries(pr.profile)) if (v !== '' && v != null) prof[k] = v;
       carry = Object.assign({}, carry);
@@ -3005,6 +3077,7 @@ async function build() {
     const nx = ['wir', 'submittals', 'invoices', 'mir', 'ncr'].filter(k => ex[k]).length; if (nx) bits.push(nx + ' ملفات Excel');
     if (ex.tours) bits.push(ex.tours.length + ' جولة Jawlah');
     if (ex._prev) bits.push('تقريرك القديم (' + ex._prev + ' جدول)');
+    if (ex._pdocs != null) bits.push('الـ PO / Charter (' + ex._pdocs + ' معلومة جديدة)');
     if (ex._vo) bits.push(ex._vo + ' Variation Order');
     if (ex._risk) bits.push('سجل المخاطر (' + ex._risk + ' خطر)');
     if (ex.comms) bits.push(ex.comms.length + ' محضر اجتماع');

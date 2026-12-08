@@ -505,8 +505,13 @@ async function buildDocx(m) {
   z.file('word/document.xml', new XMLSerializer().serializeToString(doc));
   return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
+const GH = 'https://bassamelgendy.github.io/hill-reports/mom/';
+function showGh(pre) {
+  for (const id of ['#barMsg', '#genMsg']) { const m = $(id); m.textContent = pre + 'افتح نسخة GitHub وهتنزّل منها عادي: '; m.append(el('a', { href: GH, target: '_blank', rel: 'noopener', text: GH })); }
+}
 async function saveFile(name, blob) {
   if (downloads) { try { await downloads.save({ filename: name, data: blob }); return; } catch (e) { $('#barMsg').textContent = 'التنزيل اتلغى.'; return; } }
+  if (window.claude) { showGh('التنزيل مش متاح في اللينك العام على claude.ai. '); return; }
   const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 const fileBase = () => 'MoM_' + M.header.code + '_' + M.header.date.replace(/\//g, '-');
@@ -541,6 +546,7 @@ window.__mom = { get M() { return M; }, set M(v) { M = v; renderReview(); }, bui
   $('#aiPill').textContent = sample ? 'Claude جاهز' : 'Claude مش متاح هنا — الوضع اليدوي (افتح نسخة claude.ai للكتابة التلقائية)';
   $('#aiPill').className = 'pill' + (sample ? '' : ' warn');
   $('#genBtn').disabled = !sample;
+  if (window.claude && !sample) showGh('الكتابة بـ Claude مش متاحة في اللينك العام. اكتب المحضر يدوي هنا، أو ');
 })();
 }
 </script>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ابني بيتك</title>
-<meta name="claude:search" content="لعبة بناء ثلاثية الأبعاد بالمكعبات: تبني بيوت بالطوب الأحمر والطوب اللبن والطين والحجر والخشب والأسمنت والسيراميك والقرميد والزجاج، وتفرشها بسرير وتلفزيون وتكييف وباب وترابيزات وكراسي وكنبة وتلاجة. A 3D voxel house-building sandbox game in the style of block builders, with brick and mud blocks and furniture, on a sandy plot ringed by palm trees.">
+<meta name="claude:search" content="لعبة بناء ثلاثية الأبعاد بالمكعبات: تبني بيوت بالطوب الأحمر والطوب اللبن والطين والحجر والخشب والأسمنت والسيراميك والقرميد والزجاج، وبنّاء بخوذة صفرا بيجري يبني كل قطعة بالشاكوش، وتفرشها بسرير وتلفزيون وتكييف وباب وترابيزات وكراسي وكنبة وتلاجة. A 3D voxel house-building sandbox game in the style of block builders, with brick and mud blocks and furniture, on a sandy plot ringed by palm trees.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Lalezar&display=swap" rel="stylesheet">
 <style>
@@ -28,6 +28,7 @@ h1{font:400 36px/1.05 Lalezar,Cairo,sans-serif;margin:0;color:var(--sand)}
 .rail button:hover,.tabs button:hover{background:#5f3a25}
 .rail #mode.erase{background:#b3261e}
 .rail #mode{background:var(--terra)}
+.rail #follow[aria-pressed=true]{background:#f2c14e;color:#3a2317}
 button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 .dock{position:fixed;left:0;right:0;bottom:0;background:var(--clay);padding:8px 10px 10px;box-shadow:0 -8px 24px rgba(0,0,0,.25)}
 .tabs{display:flex;gap:6px;margin-bottom:8px}
@@ -52,7 +53,7 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
 <div id="view"></div>
 <div class="card">
   <h1>ابني بيتك</h1>
-  <p class="help">دوسة = حُط القطعة · كليك يمين أو وضع الهدم = شيلها · اسحب = لِف الكاميرا · العجلة = زوم · R = لِف القطعة</p>
+  <p class="help">البنّاء بيجري يبني مكان ما تدوسي · دوسة = حُط القطعة · كليك يمين أو وضع الهدم = شيلها · اسحب = لِف الكاميرا · العجلة = زوم · R = لِف القطعة</p>
   <p class="sel">ماسك: <b id="selName">طوب أحمر</b> · القطع: <span id="count">0</span></p>
 </div>
 <div class="rail">
@@ -61,6 +62,7 @@ button:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
   <button id="undo" title="Ctrl+Z">تراجع</button>
   <button id="house">بيت جاهز</button>
   <button id="clear">مسح الكل</button>
+  <button id="follow" aria-pressed="false">تابع البنّاء</button>
 </div>
 <div class="dock">
   <div class="tabs" role="tablist">
@@ -209,8 +211,8 @@ function hover(e){lastMove=e;const p=pickAt(e);if(!p){showGhost(null);return}
   if(erase)showGhost(p.id?objs.get(p.id).cs:null,'#ff4d4d');
   else if(p.place){const cs=cellsOf(sel,...p.place,rot);showGhost(cs,free(cs)?'#7cfc9a':'#ff4d4d')}else showGhost(null)}
 function act(e,rm){const p=pickAt(e);if(!p)return;
-  if(rm){if(p.id)del(p.id);}
-  else if(p.place&&!add(sel,...p.place,rot))toast('المكان ده مشغول');
+  if(rm){if(p.id){const o=objs.get(p.id);goBuild([o.x,o.y,o.z]);del(p.id)}}
+  else if(p.place){const id=add(sel,...p.place,rot);if(id){pop(id);goBuild(p.place)}else toast('المكان ده مشغول')}
   if(lastMove)hover(lastMove)}
 let down=null;
 dom.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,b:e.button}});
@@ -219,6 +221,40 @@ dom.addEventListener('pointerleave',()=>showGhost(null));
 dom.addEventListener('pointerup',e=>{if(!down)return;const d=Math.hypot(e.clientX-down.x,e.clientY-down.y),b=down.b;down=null;if(d<7)act(e,b===2||erase)});
 dom.addEventListener('contextmenu',e=>e.preventDefault());
 
+/* ---------- the builder ---------- */
+const man=new THREE.Group();
+function limb(px,py,w,h,d,col,lowCol){const p=new THREE.Group();p.position.set(px,py,0);bx(p,w,h,d,col,0,-h/2,0);if(lowCol)bx(p,w+.02,h*.28,d+.02,lowCol,0,-h*.86,0);man.add(p);return p}
+const legL=limb(-.13,.74,.19,.72,.22,'#2f4f8f','#3b2a1f'),legR=limb(.13,.74,.19,.72,.22,'#2f4f8f','#3b2a1f');
+bx(man,.5,.62,.3,'#f07c1e',0,1.05,0);bx(man,.52,.06,.32,'#f5f0a0',0,1.12,0);bx(man,.52,.06,.32,'#f5f0a0',0,.9,0);bx(man,.5,.08,.31,'#3b2a1f',0,.78,0);
+const head=new THREE.Group();head.position.y=1.38;man.add(head);
+bx(head,.34,.34,.32,'#c98d5e',0,.19,0);bx(head,.05,.05,.02,'#1b1b1b',-.08,.23,.165);bx(head,.05,.05,.02,'#1b1b1b',.08,.23,.165);bx(head,.14,.035,.02,'#5a2e1c',0,.12,.165);
+cy(head,.25,.25,.03,'#ffcc1f',0,.37,.03);const hat=sp(head,.19,'#ffcc1f',0,.37,0);hat.scale.y=.75;
+const armL=limb(-.32,1.32,.15,.58,.17,'#f07c1e','#c98d5e'),armR=limb(.32,1.32,.15,.58,.17,'#f07c1e','#c98d5e');
+const hammer=new THREE.Group();hammer.position.set(0,-.55,.02);armR.add(hammer);
+bx(hammer,.05,.05,.42,'#8a5a33',0,0,.16);bx(hammer,.09,.22,.1,M('#7d8790',{metalness:.7,roughness:.35}),0,0,.38);
+man.position.set(2,0,6);man.rotation.y=Math.PI;scene.add(man);
+const W={goal:null,face:null,hit:0,t:0,y:0};
+function colTop(x,z,lim){for(let y=Math.min(lim,39);y>=0;y--){const id=occ.get(K(x,y,z));if(id&&DEF[objs.get(id).t].block)return y+1}return 0}
+function goBuild(c){const[x,y,z]=c;let best=null,bd=1e9;
+  for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,nz=z+dz,h=colTop(nx,nz,y);if(occ.has(K(nx,h,nz))||occ.has(K(nx,h+1,nz)))continue;const d=Math.hypot(nx-man.position.x,nz-man.position.z)+Math.abs(h-y)*2;if(d<bd){bd=d;best=[nx,h,nz]}}
+  if(!best)best=[x,colTop(x,z,y),z+1];W.goal=new THREE.Vector3(...best);W.face=new THREE.Vector3(x,0,z);W.hit=0}
+const pops=[];
+function pop(id){const o=objs.get(id);if(o){o.g.scale.setScalar(.5);pops.push([o.g,0])}}
+function animate(dt){
+  W.t+=dt;let walking=false;
+  if(W.goal){const p=man.position,dx=W.goal.x-p.x,dz=W.goal.z-p.z,d=Math.hypot(dx,dz),sp=Math.max(4,d*1.5);
+    if(d>.05){walking=true;const s=Math.min(d,sp*dt);p.x+=dx/d*s;p.z+=dz/d*s;man.rotation.y=Math.atan2(dx,dz);
+      const ty=Math.max(colTop(Math.round(p.x),Math.round(p.z),Math.round(W.goal.y)),d<.6?W.goal.y:0);W.y+=(ty-W.y)*Math.min(1,dt*10)}
+    else{p.x=W.goal.x;p.z=W.goal.z;W.y+=(W.goal.y-W.y)*Math.min(1,dt*12);W.goal=null;W.hit=.6;man.rotation.y=Math.atan2(W.face.x-p.x,W.face.z-p.z)}}
+  man.position.y=W.y;
+  const sw=walking?Math.sin(W.t*12)*.7:0;legL.rotation.x=sw;legR.rotation.x=-sw;armL.rotation.x=-sw*.8;
+  if(W.hit>0){W.hit-=dt;armR.rotation.x=-1.3-Math.sin(W.t*22)*1.1}else armR.rotation.x=walking?sw*.8:-.25;
+  head.rotation.y=walking||W.hit>0?0:Math.sin(W.t*.7)*.5;man.children[2].scale.y=1+Math.sin(W.t*3)*.015;
+  for(let i=pops.length-1;i>=0;i--){const q=pops[i];q[1]+=dt;const k=Math.min(1,q[1]/.18);q[0].scale.setScalar(.5+.5*(1-(1-k)**2));if(k>=1)pops.splice(i,1)}
+  if(follow){const dest=new THREE.Vector3(man.position.x,man.position.y+1,man.position.z),prev=controls.target.clone();controls.target.lerp(dest,Math.min(1,dt*4));camera.position.add(controls.target.clone().sub(prev))}
+}
+let follow=false;
+
 /* ---------- UI ---------- */
 function setErase(v){erase=v;const b=$('#mode');b.textContent=v?'الوضع: هدم':'الوضع: بناء';b.classList.toggle('erase',v);if(lastMove)hover(lastMove)}
 function doRot(){rot=(rot+1)%4;toast('اللفة: '+rot*90+'°');if(lastMove)hover(lastMove)}
@@ -226,6 +262,7 @@ $('#mode').onclick=()=>setErase(!erase);
 $('#rot').onclick=doRot;
 $('#undo').onclick=undo;
 $('#house').onclick=()=>{house();toast('اتبنى بيت جاهز — دوس تراجع لو عايز ترجع')};
+$('#follow').onclick=e=>{follow=!follow;e.currentTarget.setAttribute('aria-pressed',follow);e.currentTarget.textContent=follow?'سيب البنّاء':'تابع البنّاء';toast(follow?'الكاميرا ماشية ورا البنّاء':'الكاميرا حرة')};
 $('#clear').onclick=()=>{if(!objs.size)return;batch=[];[...objs.keys()].forEach(id=>del(id));hist.push(batch);batch=null;toast('اتمسح كله — دوس تراجع لو غيرت رأيك')};
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input'))return;
   if(e.code==='KeyZ'&&(e.ctrlKey||e.metaKey)){e.preventDefault();undo()}
@@ -251,7 +288,8 @@ changed();
 
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
-(function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)})();
+const clock=new THREE.Clock();
+(function loop(){requestAnimationFrame(loop);animate(Math.min(clock.getDelta(),.05));controls.update();renderer.render(scene,camera)})();
 }
 </script>
 </body>

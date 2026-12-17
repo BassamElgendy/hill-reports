@@ -222,7 +222,7 @@ function renderProjects(sel) {
 }
 function showLast() {
   const p = cur(); const l = p && store.last[p.code];
-  $('#lastInfo').textContent = l ? 'آخر محضر محفوظ: ' + l.header.date + ' (بنوده المفتوحة هتتحط في Matters Arising)' : 'مفيش محضر سابق محفوظ للمشروع ده';
+  $('#lastInfo').textContent = l ? 'آخر محضر محفوظ: ' + l.header.date : ''; $('#lastInfo').hidden = !l;
 }
 $('#proj').addEventListener('change', showLast);
 function lastMondayIso() { const t = new Date(); const back = (t.getDay() + 6) % 7; t.setDate(t.getDate() - back); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; }
@@ -367,20 +367,21 @@ ${agenda}
 RULES
 - Write every Description and Action in formal Arabic (as used in NWC minutes). Keep numbers, permit numbers, zone names, units and percentages exactly as in the sources. Never invent facts, names, numbers or dates.
 - Every section must have at least one item and no empty cell. If the sources contain nothing for a section, write one item: d = "لا يوجد ..." stating that nothing was raised (e.g. "لا توجد طلبات استيضاح قائمة."), a = "—", r = the party that would own it, due = "—".
-- Matters Arising: the open actions from the previous minutes below (if any) with their status from this week's sources, plus any follow-up in the written minutes. Do not repeat them elsewhere.
-- Construction Progress: from the weekly report — planned vs actual %, variance, elapsed time, quantities executed this week/month and cumulative vs total, zone progress, permits (active/expired), and the 3-week look-ahead. Sub-points start with the given Arabic label.
+- VOICE: every item must read as something discussed and agreed in THIS meeting. Never mention or cite where a point came from: no "التقرير الأسبوعي", "المحضر السابق", "اجتماع السلامة", "حسب التعميم", "التعميم رقم", "الملف", "المصدر", file names, report dates, reference/circular numbers or meeting reference numbers. Never write that a previous minutes record is missing.
+- Matters Arising: follow-up on open actions (the previous open actions below, if any, with their current status) and follow-up points raised in the meeting. Do not repeat them elsewhere.
+- Construction Progress: planned vs actual %, variance, elapsed time, quantities executed this week/month and cumulative vs total, zone progress, permits (active/expired), and the 3-week look-ahead. Sub-points start with the given Arabic label.
 - Every point from the WRITTEN MINUTES must appear in the most fitting section (safety points → HSE; quality/late submissions → Non-compliance; materials approvals → Submittals or Resources; subcontractors → Resources).
-- HSE: points from the minutes + every safety circular (cite its number and date and summarise its mandatory requirements as actions) + safety-meeting observations.
-- Critical Issues: delays, production gaps, challenges and support needed from the report.
-- Resources: manpower, equipment, crews and materials figures from the report.
+- HSE: the safety points discussed, plus the mandatory requirements of any safety circular and any safety observations, all written as instructions given to the contractor in this meeting (no circular numbers or dates).
+- Critical Issues: delays, production gaps, challenges and support needed.
+- Resources: manpower, equipment, crews and materials figures.
 - r (Responsible) is one of: "المقاول", "الاستشاري", "NWC", "الاستشاري / NWC". due is a date dd/mm/yyyy, or "فوري", "مستمر", "مع المستخلص", "—". Default for contractor actions: the next meeting date ${fmt(addDays(iso, 7))}.
-- When two sources disagree (e.g. a count in the minutes vs the report), use the WRITTEN MINUTES value in the item and add a note.
+- When two sources disagree (e.g. a count in the minutes vs the report), use the WRITTEN MINUTES value in the item and add a note (notes are only for the engineer, never in the items).
 - Keep each Description one or two sentences; Action starts with a verb (تقديم، استكمال، الالتزام ...).
 
 Return ONLY JSON: {"apologies": "names absent or لا يوجد", "sections": [{"title": "...", "items": [{"d": "...", "a": "...", "r": "...", "due": "..."}]}], "notes": ["short Arabic notes for the engineer: conflicts between sources, assumptions, things to confirm"]}
 
-PREVIOUS MINUTES — open actions${prev ? ' (' + prev.header.date + ')' : ''}:
-${prevTxt || 'لا يوجد محضر سابق محفوظ.'}
+PREVIOUS OPEN ACTIONS (for Matters Arising, do not mention them as a source):
+${prevTxt || 'none'}
 `;
   let room = budget - new Blob([head]).size - 2000; let body = '';
   const order = ['notes', 'hse', 'report', 'other'];

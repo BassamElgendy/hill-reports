@@ -185,7 +185,8 @@ const DEFAULTS = [
   { code: 'NA-00108', name: 'تنفيذ خطوط صرف صحي متفرقة بمدينة الرياض – عقد رقم 26 – المرحلة الثالثة', contractor: 'مجموعة سعد علي العيسى للمقاولات (شركة شخص واحد)', start: '15/12/2024', end: '15/12/2027', att: [...NWC, ['سيد الشبراوي', 'Project Manager', 'مجموعة سعد علي العيسى للمقاولات', 'emaelshabrawy@nwc.com.sa']] },
   { code: 'NA-00256', name: 'استكمال الاعمال لعقد تنفيذ خطوط وشبكات مياه متفرقة بمدينة الرياض رقم 1', contractor: 'شركة الفئة الخاصة للمقاولات', start: '11/05/2026', end: '05/06/2027', att: [...NWC, ['محمود ابراهيم', 'Project Manager', 'شركة الفئة الخاصة للمقاولات', 'miibrahim1@nwc.com.sa']] },
   { code: 'P1632-4', name: 'عقد تنفيذ خطوط صرف صحى متفرقة بمدينة الرياض - عقد رقم (26) المرحلة الرابعة', contractor: 'ALNIMAL CONTRACTING COMPANY', start: '02/06/2025', end: '03/07/2028', att: [...NWC, ['أحمد عبد الحليم', 'Project Manager', 'ALNIMAL CONTRACTING COMPANY', 'sasaied.c@nwc.com.sa']] },
-  { code: 'P1632-5', name: 'عقد تنفيذ خطوط صرف صحي متفرقة بمدينة الرياض (عقد رقم 26)', contractor: 'Alomaier Trading and Contracting Co', start: '24/10/2024', end: '07/10/2029', att: [...NWC, ['محمد الحشاش', 'Project Manager', 'Alomaier Trading and Contracting Co', 'melhashash@nwc.com.sa'], ['أحمد صبري', 'ممثل المقاول', 'Alomaier Trading and Contracting Co', 'a.sabry@otc.com.sa'], ['مشعل اليامي', 'ممثل المقاول', 'Alomaier Trading and Contracting Co', 'M.alyami@otc.com.sa']] }
+  { code: 'P1632-5', name: 'عقد تنفيذ خطوط صرف صحي متفرقة بمدينة الرياض (عقد رقم 26)', contractor: 'Alomaier Trading and Contracting Co', start: '24/10/2024', end: '07/10/2029', att: [...NWC, ['محمد الحشاش', 'Project Manager', 'Alomaier Trading and Contracting Co', 'melhashash@nwc.com.sa'], ['أحمد صبري', 'ممثل المقاول', 'Alomaier Trading and Contracting Co', 'a.sabry@otc.com.sa'], ['مشعل اليامي', 'ممثل المقاول', 'Alomaier Trading and Contracting Co', 'M.alyami@otc.com.sa']] },
+  { code: 'P1822', name: 'عقد تنفيذ المرحلة الاولي من استبدال أنابيب الاسبستوس بشبكة المياه بالرياض (عقد رقم 4)', contractor: 'Dhaifallah AlOtaibi Contracting Company', start: '27/11/2025', end: '23/08/2028', time: '11:00 AM', att: [['مطر الشمري', 'NWC Project Manager', 'NWC', ''], ...NWC.slice(1), ['عبدالرحمن عطية', 'Project Manager', 'Dhaifallah AlOtaibi Contracting Company', 'asaadeldin.c@nwc.com.sa']] }
 ].map(p => Object.assign({}, base, p));
 
 // ------------------------------------------------------------ storage (this browser) + runtime
@@ -193,6 +194,8 @@ const KEY = 'hill-mom-v1';
 let store = { projects: null, last: {} };
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) store = s; } catch (e) {}
 if (!store.projects) store.projects = JSON.parse(JSON.stringify(DEFAULTS));
+store.seen = store.seen || store.projects.map(p => p.code);
+for (const d of DEFAULTS) if (!store.seen.includes(d.code)) { store.seen.push(d.code); if (!store.projects.some(p => p.code === d.code)) store.projects.push(JSON.parse(JSON.stringify(d))); }
 store.last = store.last || {};
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); return true; } catch (e) { return false; } };
 let sample = null, downloads = null;
@@ -259,7 +262,7 @@ $('#exportBtn').onclick = () => saveFile('MoM_projects_data.json', new Blob([JSO
 $('#importBtn').onclick = () => $('#importFile').click();
 $('#importFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.projects)) throw 0; store = { projects: s.projects, last: s.last || {} }; persist(); renderProjects(); $('#genMsg').textContent = 'اتستوردت ' + s.projects.length + ' مشاريع.'; }
+  try { const s = JSON.parse(await f.text()); if (!Array.isArray(s.projects)) throw 0; store = { projects: s.projects, last: s.last || {}, seen: s.seen || s.projects.map(p => p.code) }; persist(); renderProjects(); $('#genMsg').textContent = 'اتستوردت ' + s.projects.length + ' مشاريع.'; }
   catch (err) { $('#genMsg').textContent = 'الملف ده مش ملف بيانات المحاضر.'; }
   e.target.value = '';
 };
